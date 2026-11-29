@@ -10,17 +10,9 @@ from ..workflow import WorkflowStepKey, get_workflow_context
 LAST_SUBMITTED_DRAFT_SESSION_KEY = "last_submitted_filing_draft_id"
 
 
-def _confirmation_number(response):
+def _reference(response, keys):
     if isinstance(response, dict):
-        for key in (
-            "confirmation_number",
-            "confirmationNumber",
-            "envelopeId",
-            "envelope_id",
-            "filing_id",
-            "filingId",
-            "id",
-        ):
+        for key in keys:
             if response.get(key):
                 return str(response[key])
         values = response.values()
@@ -29,7 +21,7 @@ def _confirmation_number(response):
     else:
         return ""
     for value in values:
-        found = _confirmation_number(value)
+        found = _reference(value, keys)
         if found:
             return found
     return ""
@@ -59,7 +51,10 @@ def filing_confirmation(request, jurisdiction):
         "is_logged_in": True,
         "page_title": "Filing confirmation",
         "draft": draft,
-        "confirmation_number": _confirmation_number(draft.submission_response),
+        "envelope_number": _reference(draft.submission_response, ("envelope_id", "envelopeId")),
+        "submission_reference": _reference(
+            draft.submission_response, ("confirmationNumber", "confirmation_number", "filing_id", "filingId")
+        ),
     }
     if draft.correction_of_id:
         from efile.services.corrections import submission_url

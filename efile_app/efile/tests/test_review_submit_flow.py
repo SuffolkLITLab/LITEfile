@@ -363,8 +363,9 @@ def test_retired_screen_urls_redirect_forward(client, submission_draft, route, t
 
 
 @pytest.mark.django_db
-def test_confirmation_uses_saved_submission_reference(client, submission_draft):
-    submission_draft.mark_submitted({"confirmationNumber": "IL-2026-12345"})
+@pytest.mark.parametrize("envelope", ["12345", ""])
+def test_confirmation_uses_saved_submission_reference(client, submission_draft, envelope):
+    submission_draft.mark_submitted({"confirmationNumber": "IL-2026-12345", "envelopeId": envelope})
     session = client.session
     session["last_submitted_filing_draft_id"] = submission_draft.pk
     session.save()
@@ -372,7 +373,12 @@ def test_confirmation_uses_saved_submission_reference(client, submission_draft):
     response = client.get(reverse("filing_confirmation", kwargs={"jurisdiction": "illinois"}))
 
     assert response.status_code == 200
-    assert b"IL-2026-12345" in response.content
+    if envelope:
+        assert b"Envelope number (used to track your filing)" in response.content
+        assert b"IL-2026-12345" not in response.content
+    else:
+        assert b"Submission reference" in response.content
+        assert b"IL-2026-12345" in response.content
     assert b"Circuit Court of Cook County" in response.content
 
 

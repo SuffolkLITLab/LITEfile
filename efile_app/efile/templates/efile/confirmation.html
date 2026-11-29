@@ -18,10 +18,16 @@
         <p class="workflow-lede">
             {% translate "We will email you when the court accepts, returns, or asks for changes to this filing." %}
         </p>
-        {% if confirmation_number %}
+        {% if envelope_number %}
             <div class="confirmation-reference">
-                <span>{% translate "Confirmation number" %}</span>
-                <strong>{{ confirmation_number }}</strong>
+                <span>{% translate "Envelope number (used to track your filing)" %}</span>
+                <strong>{{ envelope_number }}</strong>
+            </div>
+        {% elif submission_reference %}
+            <div class="confirmation-reference">
+                <span>{% translate "Submission reference" %}</span>
+                <strong>{{ submission_reference }}</strong>
+                <small>{% translate "The court did not return an envelope number with this submission." %}</small>
             </div>
         {% endif %}
         {% if draft %}
