@@ -44,6 +44,7 @@ submission_notifications:
       when: fee_waiver_requested
       then: "If you applied for a fee waiver, you may need to take extra steps like submitting documentation or attending a hearing."
   templates:
+    from_email: "no-reply@litefile.org"
     email_confirmation_subject: "Your e-filed court documents have been submitted to the clerk"
     email_confirmation_contents: |-
       Hello,
