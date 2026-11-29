@@ -47,14 +47,16 @@ def filing_confirmation(request, jurisdiction):
         messages.info(request, "No submitted filing was found for this confirmation page.")
         return redirect("filing_statuses", jurisdiction=jurisdiction)
     request.filing_draft = draft
+    response = draft.submission_response
+    legacy_id = response.get("id", "") if isinstance(response, dict) else ""
     context = {
         "is_logged_in": True,
         "page_title": "Filing confirmation",
         "draft": draft,
-        "envelope_number": _reference(draft.submission_response, ("envelope_id", "envelopeId")),
+        "envelope_number": _reference(response, ("envelope_id", "envelopeId")),
         "submission_reference": _reference(
-            draft.submission_response, ("confirmationNumber", "confirmation_number", "filing_id", "filingId")
-        ),
+            response, ("confirmationNumber", "confirmation_number", "filing_id", "filingId")
+        ) or legacy_id,
     }
     if draft.correction_of_id:
         from efile.services.corrections import submission_url

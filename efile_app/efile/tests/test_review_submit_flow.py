@@ -374,10 +374,11 @@ def test_confirmation_uses_saved_submission_reference(client, submission_draft, 
 
     assert response.status_code == 200
     if envelope:
-        assert b"Envelope number (used to track your filing)" in response.content
+        assert response.context["envelope_number"] == envelope
+        assert f"<strong>{envelope}</strong>".encode() in response.content
         assert b"IL-2026-12345" not in response.content
     else:
-        assert b"Submission reference" in response.content
+        assert not response.context["envelope_number"]
         assert b"IL-2026-12345" in response.content
     assert b"Circuit Court of Cook County" in response.content
 
