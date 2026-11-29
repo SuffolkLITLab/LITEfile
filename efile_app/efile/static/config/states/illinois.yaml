@@ -51,13 +51,13 @@ submission_notifications:
 
       The documents you submitted$case_description were sent to $court_description. They are not officially filed until they are accepted by the clerk.
 
-      Your e-filing Envelope Number (or tracking number) is $envelope_number. It will be used to track your e-filing until it is accepted.
+      Envelope number: $envelope_number
 
       Note
       You should also receive emails from Odyssey eFileIL (no-reply@efilingmail.tylertech.cloud) saying your e-filing was submitted. You do not have to take any action or respond to that email. LITEfile will also email you with additional information and where to go for help.
 
       What’s next?
-      The clerk will review what you filed.
+      The clerk will review what you filed. Keep your confirmation email. The envelope number may be used to track your filing.
       If it looks good, they will accept it. We will email you when the clerk accepts your e-filing. You will also receive an email from Odyssey eFileIL saying your e-filing was accepted.
       If there is something wrong, they will reject it. You will receive emails from Odyssey eFileIL and LITEfile. Check the clerk’s comments and what you need to fix in the tracker.
       $illinois_waiver_note
