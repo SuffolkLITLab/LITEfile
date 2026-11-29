@@ -34,8 +34,8 @@ make sure your proof of service is filled out. See
 
 ## What you should see
 
-A page that says **Your filing was sent to the court**, with a
-**Confirmation number**. Write it down or take a screenshot.
+A page that says **Your filing was sent to the court**, with an
+**Envelope number** you can use to track your filing. Write it down or take a screenshot.
 
 <img src="/img/user-guide/confirmation.png" alt="Your filing was sent to the court. Confirmation number 325803, court DuPage County, 1 document sent, and a View filing status button." className="doc-screenshot" width="700" loading="lazy" />
 
