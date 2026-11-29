@@ -46,8 +46,6 @@ email.
 - **No email?** Check your spam or junk folder. Wait a few minutes.
 - **"Your account is not activated yet":** Open the activation email and select
   the link first.
-- **Your state is missing from the list:** Don't pick a different state. Ask the
-  court for help.
 - **The email is already in use:** You may already have an account. Try
   [resetting your password](./sign-in.md#forgot-your-password).
 
