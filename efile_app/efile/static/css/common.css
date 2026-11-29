@@ -117,7 +117,14 @@ h2 {
     --bs-btn-font-weight: 700;
 }
 
+.btn[aria-pressed="true"] {
+    color: var(--bs-btn-active-color);
+    background-color: var(--bs-btn-active-bg);
+    border-color: var(--bs-btn-active-border-color);
+}
+
 .btn:focus-visible {
+    box-shadow: none;
     outline: 3px solid var(--better-blue);
     outline-offset: 3px;
 }
