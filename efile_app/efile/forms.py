@@ -30,12 +30,8 @@ class EFileRegistrationForm(forms.Form):
     def __init__(self, *args, jurisdiction=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.jurisdiction = jurisdiction
-        choices, source = state_choices(jurisdiction, "0")
+        choices, _ = state_choices(jurisdiction, "0")
         self.fields["state"].choices = [("", "Select a state"), *choices]
-        if source == "efsp":
-            self.fields[
-                "state"
-            ].help_text = "If your state is missing, contact the court for help. Do not choose a different state."
 
     # Legal Name
     first_name = forms.CharField(

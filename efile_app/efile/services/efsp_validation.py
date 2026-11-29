@@ -216,8 +216,7 @@ def validate_party(values, metadata, *, organization=False, address_started=Fals
         if state not in allowed:
             errors["state"] = (
                 f"The filing service does not accept {state!r} for this address. "
-                "If your location is not listed, contact the court for filing instructions. "
-                "Do not choose a different state."
+                "If your location is not listed, contact the court for filing instructions."
             )
             if not state or metadata.get("state_source") == "usps":
                 errors["state"] = "Select a state or location from the list."

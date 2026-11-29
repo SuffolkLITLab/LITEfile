@@ -77,8 +77,7 @@ _KNOWN_MESSAGE_HINTS: list[tuple[re.Pattern, Callable[[re.Match], str]]] = [
         re.compile(r"(?:doesn't|dosesn't|does not) support a state named", re.IGNORECASE),
         lambda m: (
             "Check the party's state or location against the address dropdown. "
-            "If the address is not supported, contact the court for filing instructions. "
-            "Do not choose a different state."
+            "If the address is not supported, contact the court for filing instructions."
         ),
     ),
     (
