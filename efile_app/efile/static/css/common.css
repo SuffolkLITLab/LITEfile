@@ -113,7 +113,11 @@ h2 {
 }
 
 .btn-primary {
-    --bs-btn-bg: var(--surface-accent);
+    --bs-btn-color: white;
+    --bs-btn-bg: var(--brand-blue-hover);
+    --bs-btn-border-color: var(--brand-blue-hover);
+    --bs-btn-hover-bg: var(--better-blue);
+    --bs-btn-hover-border-color: var(--better-blue);
     --bs-btn-font-weight: 700;
 }
 

@@ -47,7 +47,7 @@
                     </section>
                 {% else %}
                     {% if has_case_data or draft_count %}
-                        <details class="option-card option-disclosure">
+                        <details class="option-card option-disclosure" open>
                             <summary>
                                 <span class="option-card__header">
                                     <span class="option-icon">
@@ -167,7 +167,7 @@
                               action="{% url 'start_filing' jurisdiction %}"
                               onsubmit="clearFilingBrowserData()">
                             {% csrf_token %}
-                            <button class="btn btn-primary" type="submit">{% translate "Start filing" %}</button>
+                            <button class="btn {% if has_case_data or draft_count %}btn-outline-secondary{% else %}btn-primary{% endif %}" type="submit">{% translate "Start filing" %}</button>
                         </form>
                     </section>
                     <section class="option-card" aria-labelledby="my-filings-heading">
@@ -182,7 +182,7 @@
                         </div>
                         <div class="option-actions">
                             <a href="{% url 'filing_statuses' jurisdiction %}"
-                               class="btn btn-primary">{% translate "View filings" %}</a>
+                               class="btn btn-outline-secondary">{% translate "View filings" %}</a>
                         </div>
                     </section>
                 {% endif %}
