@@ -524,16 +524,17 @@ def test_dev_submission_filing_ids_link_status_and_corrections(django_user_model
 
 
 def test_dev_submission_confirmation_uses_envelope_reference():
-    from efile.views.confirmation import _confirmation_number
+    from efile.views.confirmation import _reference
 
     assert (
-        _confirmation_number(
+        _reference(
             {
                 "caseId": "case-1",
                 "envelopeId": "envelope-1",
                 "filingIds": ["filing-1", "filing-2"],
                 "leadContact": {"id": "contact-1"},
-            }
+            },
+            ("envelope_id", "envelopeId"),
         )
         == "envelope-1"
     )

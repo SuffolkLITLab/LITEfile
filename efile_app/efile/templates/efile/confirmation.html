@@ -18,10 +18,15 @@
         <p class="workflow-lede">
             {% translate "We will email you when the court accepts, returns, or asks for changes to this filing." %}
         </p>
-        {% if confirmation_number %}
+        {% if envelope_number %}
             <div class="confirmation-reference">
-                <span>{% translate "Confirmation number" %}</span>
-                <strong>{{ confirmation_number }}</strong>
+                <span>{% translate "Envelope number" %}</span>
+                <strong>{{ envelope_number }}</strong>
+            </div>
+        {% elif submission_reference %}
+            <div class="confirmation-reference">
+                <span>{% translate "Submission reference" %}</span>
+                <strong>{{ submission_reference }}</strong>
             </div>
         {% endif %}
         {% if draft %}
@@ -60,7 +65,12 @@
             <i class="fas fa-info-circle" aria-hidden="true"></i>
             <div>
                 <strong>{% translate "What happens next" %}</strong>
-                <p>{% translate "The court still needs to review your filing. Keep your confirmation email." %}</p>
+                <p>
+                    {% translate "The court still needs to review your filing. Keep your confirmation email." %}
+                    {% if envelope_number %}
+                        {% translate "The envelope number may be used to track your filing." %}
+                    {% endif %}
+                </p>
             </div>
         </div>
         <div class="confirmation-actions">
