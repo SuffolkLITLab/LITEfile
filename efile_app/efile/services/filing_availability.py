@@ -17,6 +17,8 @@ _SELECTORS = ("case_categories", "case_types", "filing_types")
 
 
 def _court_availability(jurisdiction, court):
+    if settings.FILING_JURISDICTIONS is not None and jurisdiction not in settings.FILING_JURISDICTIONS:
+        return [{"enabled": False, "message": _("LITEfile is not available for filing in this state yet.")}]
     courts = config_loader.load_jurisdiction_config(jurisdiction).get("court_specific_requirements") or {}
     keys = [court]
     if ":" in court:

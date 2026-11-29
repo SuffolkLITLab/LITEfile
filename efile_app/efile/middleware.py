@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.http import JsonResponse
@@ -114,6 +115,12 @@ class JurisdictionSessionMiddleware:
 
     def __init__(self, get_response):
         self.get_response = get_response
+
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        jurisdiction = view_kwargs.get("jurisdiction")
+        enabled = settings.FILING_JURISDICTIONS
+        if jurisdiction and enabled is not None and jurisdiction not in enabled:
+            return redirect("efile_choose_jurisdiction")
 
     def __call__(self, request):
         jurisdiction = get_jurisdiction_from_request(request)

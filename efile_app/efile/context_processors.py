@@ -32,6 +32,7 @@ def jurisdiction_context(request):
 
     return {
         "jurisdiction": current_jurisdiction,
+        "show_cook_county_warning": settings.SHOW_COOK_COUNTY_WARNING,
         "config": config,
         "document_checklists_enabled": config.get("document_checklists_enabled", True) is not False,
     }

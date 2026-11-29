@@ -63,6 +63,7 @@
                                 <h3>{{ value.jurisdiction.display_name }}</h3>
                             </div>
                         </div>
+                        {% include "efile/components/cook_county_warning.html" with jurisdiction=value.jurisdiction.code %}
                     </div>
                 {% endfor %}
             </div>

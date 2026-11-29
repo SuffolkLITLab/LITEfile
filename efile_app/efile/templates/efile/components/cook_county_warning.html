@@ -1,0 +1,7 @@
+{% load i18n %}
+{% if show_cook_county_warning and jurisdiction == "illinois" %}
+    <p class="alert alert-warning">
+        <strong>{% translate "You cannot file in Cook County through LITEfile yet." %}</strong>
+        {% translate "If your case is in Cook County, ask the court clerk how to file." %}
+    </p>
+{% endif %}

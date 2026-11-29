@@ -86,6 +86,33 @@ def test_state_picker_reuses_only_matching_active_login(client, illinois_account
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("enabled", [True, False])
+def test_cook_county_warning_at_filing_entry_points(client, settings, enabled):
+    settings.SHOW_COOK_COUNTY_WARNING = enabled
+    warning = b"You cannot file in Cook County through LITEfile yet."
+    picker = client.get(reverse("efile_choose_jurisdiction"))
+    assert picker.status_code == 200
+    assert picker.content.count(warning) == int(enabled)
+    for jurisdiction in ("illinois", "massachusetts", "vermont"):
+        for route in ("efile_login", "efile_register", "efile_options"):
+            response = client.get(reverse(route, kwargs={"jurisdiction": jurisdiction}))
+            assert response.status_code == 200
+            assert (warning in response.content) == (enabled and jurisdiction == "illinois")
+
+
+@pytest.mark.django_db
+def test_launch_state_picker_and_direct_entry_only_offer_enabled_states(client, settings):
+    settings.FILING_JURISDICTIONS = {"illinois"}
+    picker = client.get(reverse("efile_choose_jurisdiction"))
+    assert b"Choose Illinois" in picker.content
+    for other in ("massachusetts", "vermont"):
+        assert reverse("jurisdiction_homepage", args=[other]).encode() not in picker.content
+        for route in ("jurisdiction_homepage", "efile_login", "efile_options", "upload_documents"):
+            entry = client.get(reverse(route, args=[other]))
+            assert entry.url == reverse("efile_choose_jurisdiction")
+
+
+@pytest.mark.django_db
 def test_same_tyler_email_creates_separate_jurisdiction_accounts():
     backend = SuffolkEFileBackend()
     username = "same-filer@example.com"
