@@ -259,5 +259,5 @@ def test_organization_and_submission_preserve_primary_type_and_confirmation_iden
     assert client.session[CURRENT_DRAFT_SESSION_KEY] == other.pk
     other.mark_submitted({"filing_id": "different-confirmation"})
     confirmation = client.get(response.json()["redirect_url"])
-    assert confirmation.context["confirmation_number"] == "adoption-123"
+    assert confirmation.context["submission_reference"] == "adoption-123"
     assert client.post(route("filing_path", draft), {"existing_case": "new"}).status_code == 409
