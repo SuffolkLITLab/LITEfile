@@ -33,11 +33,17 @@ def fake_draft(**values):
     return SimpleNamespace(**{**defaults, **values})
 
 
-def test_notification_fields_are_disabled_by_default_for_each_state():
+def test_notification_fields_are_enabled_only_for_illinois():
     request = RequestFactory().get("/")
     draft = fake_draft(selected_payment_account_type="WV", court_code="unknown")
 
-    for jurisdiction in ("illinois", "massachusetts", "vermont"):
+    config = config_loader.load_jurisdiction_config("illinois")
+    fields = submission_email_fields(request, draft, "illinois", config)
+    assert fields["email_confirmation_subject"]
+    assert "Envelope number: {{ envelope_id" in fields["email_confirmation_contents"]
+    assert "Illinois Court Help" in fields["email_confirmation_contents"]
+
+    for jurisdiction in ("massachusetts", "vermont"):
         config = config_loader.load_jurisdiction_config(jurisdiction)
         assert submission_email_fields(request, draft, jurisdiction, config) == {}
 

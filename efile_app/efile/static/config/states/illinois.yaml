@@ -33,10 +33,9 @@ jurisdiction:
   contact_email: "litlab@suffolk.edu"
   contact_address: "Suffolk University Law School LIT Lab, 120 Tremont Street, Boston, MA"
 
-# Keep proxy email notifications disabled until delivery, sender, recipient, and
-# partner wording have been verified in the live Illinois environment.
+# Custom filing emails are enabled for Illinois only.
 submission_notifications:
-  enabled: false
+  enabled: true
   # Proposed partner copy: https://docs.google.com/document/d/1CTSgHFW5qyGlT7DIQBRMaDw_4JdunZPVXa5FBrEO_Uw/edit
   # Callback context identifies a filing transaction, not its document type or
   # envelope number. The authenticated tracker supplies those details.
