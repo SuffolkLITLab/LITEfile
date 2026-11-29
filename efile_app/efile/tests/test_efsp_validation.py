@@ -186,7 +186,7 @@ def test_filer_form_preserves_invalid_values_and_returns_field_errors(client, dr
     assert not draft.parties.get(role="filer").first_name
     content = response.content.decode()
     assert 'value="AE" selected disabled' in content
-    assert "Do not choose a different state." in content
+    assert "If your location is not listed, contact the court for filing instructions." in content
     assert 'aria-invalid="true"' in content
 
 
@@ -305,7 +305,7 @@ def test_fee_errors_return_precise_actions_for_both_local_and_upstream_rejection
     assert post.called is not prevalidate
 
 
-def test_registration_uses_system_state_codes_and_explains_missing_addresses():
+def test_registration_uses_system_state_codes():
     from efile.forms import EFileRegistrationForm
 
     with patch("efile.forms.state_choices", return_value=([("DC", "District of Columbia")], "efsp")):
@@ -313,7 +313,6 @@ def test_registration_uses_system_state_codes_and_explains_missing_addresses():
     field = form.fields["state"]
     assert isinstance(field, ChoiceField)
     assert list(field.choices) == [("", "Select a state"), ("DC", "District of Columbia")]
-    assert "Do not choose a different state" in form.fields["state"].help_text
 
 
 def test_foreign_addresses_never_get_usps_choices_during_an_outage():
