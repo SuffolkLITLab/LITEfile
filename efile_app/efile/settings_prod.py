@@ -64,4 +64,5 @@ DATABASES["default"] = dj_database_url.config(
 configure_connection_pool(DATABASES["default"])
 
 # Launch restriction; staging keeps Cook County available for testing.
+FILING_JURISDICTIONS = {"illinois"}
 FILING_DISABLED_COURTS = {"illinois": ["cook", "cook:*"]}

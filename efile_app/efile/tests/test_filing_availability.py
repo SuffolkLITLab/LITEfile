@@ -397,3 +397,10 @@ def test_deployment_block_covers_cook_without_affecting_other_courts(settings, m
     assert not filing_unavailable_message("massachusetts", court)
     settings.FILING_DISABLED_COURTS = {}
     assert not filing_unavailable_message("illinois", court)
+
+
+def test_production_jurisdiction_restriction_applies_to_outgoing_filings(settings):
+    settings.FILING_JURISDICTIONS = {"illinois"}
+    assert not outgoing_unavailable_message("illinois", "dupage", {}, {})
+    for jurisdiction in ("massachusetts", "vermont"):
+        assert outgoing_unavailable_message(jurisdiction, "court", {}, {})

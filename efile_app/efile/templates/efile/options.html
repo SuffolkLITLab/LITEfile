@@ -28,6 +28,7 @@
         <main class="options-shell flex-grow-1">
             <section class="options-page" aria-labelledby="options-title">
                 <h1 id="options-title">{% translate "File forms and documents with the court" %}</h1>
+                {% include "efile/components/cook_county_warning.html" %}
                 <div class="options-lede">{{ config.jurisdiction.copyedit.landing_text | md_to_html }}</div>
                 {% include "efile/components/inline_messages.html" %}
                 {% if not is_logged_in %}

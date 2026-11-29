@@ -185,6 +185,8 @@ if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{11,79}", LITEFILE_STAFF_PATH):
         "LITEFILE_STAFF_PATH must be a private URL segment of 12–80 letters, digits, underscores or hyphens."
     )
 LITEFILE_STAFF_SESSION_SECONDS = 900
+SHOW_COOK_COUNTY_WARNING = os.getenv("SHOW_COOK_COUNTY_WARNING", "false").strip().lower() == "true"
+FILING_JURISDICTIONS = None  # All installed jurisdictions unless the deployment restricts filing.
 LITEFILE_ANALYTICS_ENABLED = os.getenv("LITEFILE_ANALYTICS_ENABLED", "false").lower() == "true"
 LITEFILE_PRIVACY_DELETION_ENABLED = os.getenv("LITEFILE_PRIVACY_DELETION_ENABLED", "false").lower() == "true"
 LITEFILE_ANALYTICS_EXPORT_ENABLED = os.getenv("LITEFILE_ANALYTICS_EXPORT_ENABLED", "false").lower() == "true"

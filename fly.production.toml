@@ -19,6 +19,7 @@ kill_timeout = 300
 
 [env]
   DJANGO_SETTINGS_MODULE = "efile.settings_prod"
+  SHOW_COOK_COUNTY_WARNING = "true"
   # Long-running workers' progress reaches fly logs as it happens.
   PYTHONUNBUFFERED = "1"
   # One connection per background process; web overrides this to four.
@@ -28,9 +29,8 @@ kill_timeout = 300
   # Copy filing codes straight from the EFSP proxy's codes database, read
   # only. Set the connection with: fly secrets set EFSP_CODES_DATABASE_URL=...
   FILING_CODE_SYNC_MODE = "database"
-  # Temporarily uses the test EFSP and its codes database. When switching
-  # both EFSP secrets to production, change this schedule to 04:30 Eastern.
-  FILING_CODE_SYNC_TIME = "21:30"
+  # Allow time for the production EFSP's overnight code refresh.
+  FILING_CODE_SYNC_TIME = "04:30"
   FILING_CODE_SYNC_TIMEZONE = "America/New_York"
 
 [deploy]
@@ -45,7 +45,7 @@ kill_timeout = 300
   extraction_worker = "uv run python manage.py process_document_extractions"
   preparation_worker = "uv run python manage.py process_document_preparations"
   # Daily copy + index at FILING_CODE_SYNC_TIME, plus staff-requested resyncs and rebuilds.
-  code_index_worker = "uv run python manage.py refresh_filing_code_index --daily --retry-interval 900"
+  code_index_worker = "uv run python manage.py refresh_filing_code_index --jurisdiction illinois --daily --retry-interval 900"
 
 [[restart]]
   # These workers poll the database queue and have no request-driven autostart.

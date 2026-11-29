@@ -66,7 +66,8 @@ class JurisdictionConfigLoader:
         Returns:
             list: List of available codes
         """
-        return sorted(self._jurisdiction_paths)
+        enabled = settings.FILING_JURISDICTIONS
+        return sorted(code for code in self._jurisdiction_paths if enabled is None or code in enabled)
 
     def load_jurisdiction_config(self, jurisdiction):
         """

@@ -49,11 +49,14 @@ currently shared with staging. The database uses the Supabase session pooler
 `authenticated` have no access to the Django `public` schema; preserve this
 restriction if recreating the project.
 
-Before accepting real filings, update `SUFFOLK_EFILE_API_KEY`, `EFSP_URL`, and
-`EFSP_CODES_DATABASE_URL` on `litefile-prod` together to use the production
-EFSP. Change `FILING_CODE_SYNC_TIME` in `fly.production.toml` from `21:30` to
-`04:30`, then rebuild the filing-code index for the new EFSP source. Verify the
-production login and filing flow after that switch.
+For the Illinois cutover, set `SUFFOLK_EFILE_API_KEY`, `EFSP_URL`, and
+`EFSP_CODES_DATABASE_URL` together on `litefile-prod`. Use the production
+EFSP endpoint, its LITEfile API key, and its read-only filing-code database
+account. The production Fly configuration schedules the daily sync at 04:30
+Eastern. After switching, run
+`uv run python manage.py refresh_filing_code_index --jurisdiction illinois`
+on the production code index worker to copy and index the new source. Verify
+the Illinois sync, court lookup, and production sign-in.
 
 ## Release versions and commit details
 

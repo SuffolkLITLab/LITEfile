@@ -17,6 +17,7 @@
 {% block auth_content %}
     <section class="auth-card" aria-labelledby="register-title">
         <h1 class="page-title" id="register-title">{% translate "Create an account" %}</h1>
+        {% include "efile/components/cook_county_warning.html" %}
         <div class="auth-jurisdiction"
              aria-label="{% translate "Registration state" %}">
             <span class="auth-jurisdiction__label">
