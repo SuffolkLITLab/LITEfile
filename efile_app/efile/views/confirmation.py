@@ -4,6 +4,7 @@ from django.shortcuts import redirect, render
 from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingDraft
 from efile.services.current_drafts import resolve_explicit_draft
+from efile.services.handoff import submitted_filing_ids
 
 from ..workflow import WorkflowStepKey, get_workflow_context
 
@@ -13,8 +14,9 @@ LAST_SUBMITTED_DRAFT_SESSION_KEY = "last_submitted_filing_draft_id"
 def _reference(response, keys):
     if isinstance(response, dict):
         for key in keys:
-            if response.get(key):
-                return str(response[key])
+            value = response.get(key)
+            if type(value) in (int, str) and str(value).strip():
+                return str(value).strip()
         values = response.values()
     elif isinstance(response, list):
         values = response
@@ -53,11 +55,12 @@ def filing_confirmation(request, jurisdiction):
         "is_logged_in": True,
         "page_title": "Filing confirmation",
         "draft": draft,
-        "envelope_number": _reference(response, ("envelope_id", "envelopeId")),
+        "envelope_number": _reference(response, ("envelope_id", "envelopeId", "envelopeID")),
         "submission_reference": _reference(
             response, ("confirmationNumber", "confirmation_number", "filing_id", "filingId")
         )
-        or legacy_id,
+        or ", ".join(sorted(submitted_filing_ids(response)))
+        or (str(legacy_id).strip() if type(legacy_id) in (str, int) else ""),
     }
     if draft.correction_of_id:
         from efile.services.corrections import submission_url
