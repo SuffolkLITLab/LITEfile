@@ -39,6 +39,7 @@ def test_notification_fields_are_enabled_only_for_illinois():
 
     config = config_loader.load_jurisdiction_config("illinois")
     fields = submission_email_fields(request, draft, "illinois", config)
+    assert fields["from_email"] == "no-reply@litefile.org"
     assert fields["email_confirmation_subject"]
     assert "Envelope number: {{ envelope_id" in fields["email_confirmation_contents"]
     assert "Illinois Court Help" in fields["email_confirmation_contents"]
