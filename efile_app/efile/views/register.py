@@ -120,7 +120,7 @@ def efile_register(request, jurisdiction):
                         request,
                         gettext(
                             "Your account is registered. Before you can sign in, open the email sent to %(email)s "
-                            "and select the activation link in it."
+                            "and select the activation link in it. After activation, return to this LITEfile page to sign in."
                         )
                         % {"email": data["email"]},
                     )
