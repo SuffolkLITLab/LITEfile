@@ -32,12 +32,12 @@ def _sign_in_failure_message(request, email, jurisdiction):
     if PendingActivation.exists_for(email, jurisdiction):
         return gettext(
             "Your account is not activated yet. Open the email sent to %(email)s when you registered, "
-            "and select the activation link in it. Then sign in here. If you cannot find the email, "
+            "and select the activation link in it. Then return to this LITEfile page to sign in. If you cannot find the email, "
             "check your spam or junk folder."
         ) % {"email": email}
     return gettext(
         "That email and password did not match an account. Check them and try again, or reset your "
-        "password. If you just registered, activate your account from the email we sent you first."
+        "password. If you just registered, activate your account from the activation email first."
     )
 
 
