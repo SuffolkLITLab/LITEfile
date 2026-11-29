@@ -47,7 +47,7 @@
                     </section>
                 {% else %}
                     {% if has_case_data or draft_count %}
-                        <details class="option-card option-disclosure" open>
+                        <details class="option-card option-disclosure">
                             <summary>
                                 <span class="option-card__header">
                                     <span class="option-icon">
@@ -80,9 +80,9 @@
                             </summary>
                             <div class="option-disclosure__body">
                                 {% if draft_count > 1 %}
-                                    <a href="{{ drafts_url }}" class="btn btn-primary">{% translate "Choose a draft" %}</a>
+                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% translate "Choose a draft" %}</a>
                                 {% else %}
-                                    <a href="{{ resume_url }}" class="btn btn-primary">{% translate "Continue filing" %}</a>
+                                    <a href="{{ resume_url }}" class="btn btn-outline-secondary">{% translate "Continue filing" %}</a>
                                 {% endif %}
                                 <a href="{{ drafts_url }}" class="option-secondary-link">{% translate "See all my drafts" %}</a>
                             </div>
@@ -167,7 +167,7 @@
                               action="{% url 'start_filing' jurisdiction %}"
                               onsubmit="clearFilingBrowserData()">
                             {% csrf_token %}
-                            <button class="btn {% if has_case_data or draft_count %}btn-outline-secondary{% else %}btn-primary{% endif %}" type="submit">{% translate "Start filing" %}</button>
+                            <button class="btn btn-primary" type="submit">{% translate "Start filing" %}</button>
                         </form>
                     </section>
                     <section class="option-card" aria-labelledby="my-filings-heading">
