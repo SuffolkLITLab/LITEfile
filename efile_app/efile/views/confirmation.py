@@ -56,7 +56,8 @@ def filing_confirmation(request, jurisdiction):
         "envelope_number": _reference(response, ("envelope_id", "envelopeId")),
         "submission_reference": _reference(
             response, ("confirmationNumber", "confirmation_number", "filing_id", "filingId")
-        ) or legacy_id,
+        )
+        or legacy_id,
     }
     if draft.correction_of_id:
         from efile.services.corrections import submission_url
