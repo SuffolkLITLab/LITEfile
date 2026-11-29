@@ -91,38 +91,46 @@ h2 {
     font-weight: 500;
 }
 
-/* One primary action color on every screen. Bootstrap themes buttons through
-   its own custom properties, so setting those keeps the hover, active, and
-   disabled states in step instead of repainting only the resting state. */
-.btn-primary {
-    --bs-btn-bg: var(--better-blue);
+/* Share Bootstrap's button states across the account and filing workflows. */
+.btn-primary,
+.btn-outline-primary,
+.btn-secondary,
+.btn-outline-secondary,
+.btn-light {
+    --bs-btn-color: var(--better-blue);
+    --bs-btn-bg: white;
     --bs-btn-border-color: var(--better-blue);
+    --bs-btn-hover-color: white;
     --bs-btn-hover-bg: var(--brand-blue-hover);
     --bs-btn-hover-border-color: var(--brand-blue-hover);
+    --bs-btn-active-color: white;
     --bs-btn-active-bg: var(--brand-blue-active);
     --bs-btn-active-border-color: var(--brand-blue-active);
-    --bs-btn-disabled-bg: var(--better-blue);
-    --bs-btn-disabled-border-color: var(--better-blue);
+    --bs-btn-disabled-color: var(--text-muted);
+    --bs-btn-disabled-bg: var(--surface-subtle);
+    --bs-btn-disabled-border-color: var(--border-strong);
+    --bs-btn-font-weight: 600;
 }
 
-.btn-outline-primary {
-    --bs-btn-color: var(--better-blue);
-    --bs-btn-border-color: var(--better-blue);
+.btn-primary {
+    --bs-btn-color: white;
+    --bs-btn-bg: var(--brand-blue-hover);
+    --bs-btn-border-color: var(--brand-blue-hover);
     --bs-btn-hover-bg: var(--better-blue);
     --bs-btn-hover-border-color: var(--better-blue);
-    --bs-btn-active-bg: var(--brand-blue-active);
-    --bs-btn-active-border-color: var(--brand-blue-active);
+    --bs-btn-font-weight: 700;
 }
 
-/* Bootstrap's default secondary outline is too faint on several light
-   surfaces, especially in compact controls. */
-.btn-outline-secondary {
-    --bs-btn-color: #343a40;
-    --bs-btn-border-color: #343a40;
-    --bs-btn-hover-bg: #343a40;
-    --bs-btn-hover-border-color: #343a40;
-    --bs-btn-active-bg: #212529;
-    --bs-btn-active-border-color: #212529;
+.btn[aria-pressed="true"] {
+    color: var(--bs-btn-active-color);
+    background-color: var(--bs-btn-active-bg);
+    border-color: var(--bs-btn-active-border-color);
+}
+
+.btn:focus-visible {
+    box-shadow: none;
+    outline: 3px solid var(--better-blue);
+    outline-offset: 3px;
 }
 
 /* Respect a person's system setting even when an individual component's

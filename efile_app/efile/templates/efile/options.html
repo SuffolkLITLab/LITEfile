@@ -80,9 +80,9 @@
                             </summary>
                             <div class="option-disclosure__body">
                                 {% if draft_count > 1 %}
-                                    <a href="{{ drafts_url }}" class="btn btn-primary">{% translate "Choose a draft" %}</a>
+                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% translate "Choose a draft" %}</a>
                                 {% else %}
-                                    <a href="{{ resume_url }}" class="btn btn-primary">{% translate "Continue filing" %}</a>
+                                    <a href="{{ resume_url }}" class="btn btn-outline-secondary">{% translate "Continue filing" %}</a>
                                 {% endif %}
                                 <a href="{{ drafts_url }}" class="option-secondary-link">{% translate "See all my drafts" %}</a>
                             </div>
@@ -182,7 +182,7 @@
                         </div>
                         <div class="option-actions">
                             <a href="{% url 'filing_statuses' jurisdiction %}"
-                               class="btn btn-primary">{% translate "View filings" %}</a>
+                               class="btn btn-outline-secondary">{% translate "View filings" %}</a>
                         </div>
                     </section>
                 {% endif %}
