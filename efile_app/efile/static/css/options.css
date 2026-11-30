@@ -1,14 +1,20 @@
-body.filing-home {
-    background-color: white;
-}
-
 .filing-home .header {
     margin-bottom: 0;
 }
 
+.filing-home main {
+    display: grid;
+    padding-block: clamp(1rem, 2.5vw, 2rem);
+}
+
 .options-page {
-    max-width: 42rem;
-    padding-block: clamp(2rem, 5vw, 4rem);
+    background: #fff;
+    border: 1px solid var(--border-default);
+    border-radius: 16px;
+    box-shadow: 0 12px 36px rgb(20 46 82 / 8%);
+    box-sizing: content-box;
+    max-width: 24rem;
+    padding: clamp(1.25rem, 3.75vw, 3rem);
 }
 
 .options-page .user-guide-link {
@@ -89,7 +95,6 @@ body.filing-home {
     gap: 1rem;
     grid-template-columns: minmax(0, 1fr);
     margin-top: 1.5rem;
-    width: min(100%, 24rem);
 }
 
 .filing-home-actions .btn {
