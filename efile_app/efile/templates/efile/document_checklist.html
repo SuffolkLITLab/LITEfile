@@ -8,20 +8,8 @@
     <section class="workflow-card">
         <h1>{% translate "Check your documents" %}</h1>
         {% include "efile/partials/filing_guidance.html" %}
-        <p class="workflow-lede">{% translate "Add any other documents you want to file." %}</p>
         {% if filing_draft.existing_case == "existing" %}
             <p><a href="{% url 'organize_documents' jurisdiction %}?find_filing_type=1{% if return_to %}&amp;return_to={{ return_to }}{% endif %}">{% translate "Find my document type" %}</a></p>
-        {% endif %}
-        {% if checklist_groups %}
-            <div class="checklist-guidance" role="note">
-                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-                <div>
-                    <strong>{% translate "This list is a guide" %}</strong>
-                    <p>
-                        {% blocktranslate with court=plan.court_name|default:filing_draft.court_name %}Filings like yours at {{ court }} often include these documents. Your case may need more or fewer. You can continue without checking anything off.{% endblocktranslate %}
-                    </p>
-                </div>
-            </div>
         {% endif %}
         {% if choosing_filer_role %}
             <section class="document-plan filer-role" aria-labelledby="filer-role-heading">
@@ -63,7 +51,7 @@
         {% if checklist_groups %}
             <section class="document-plan" aria-labelledby="document-plan-heading">
                 <h2 id="document-plan-heading">{% translate "Your document plan" %}</h2>
-                <p class="document-plan__lede">{% translate "Mark your progress and add the documents you have." %}</p>
+                <p class="document-plan__lede">{% blocktranslate with court=plan.court_name|default:filing_draft.court_name %}Filings like yours at {{ court }} often include these documents. Your case may need more or fewer. You can continue without checking anything off.{% endblocktranslate %}</p>
                 {% include "efile/components/plan_about.html" with guidance=guidance panel_id="checklist-about" %}
                 {% if filer_role_label %}
                     <p class="filer-role__chosen">
@@ -115,7 +103,7 @@
                                         <p class="document-plan__attach-lede">{% translate "Choose the file to add." %}</p>
                                         <div class="document-plan__attach-fields">
                                             <label class="form-field">
-                                                <span class="visually-hidden">{% blocktranslate with label=item.label %}PDF for {{ label }}{% endblocktranslate %}</span>
+                                                <span class="visually-hidden">{% blocktranslate with label=item.label %}File for {{ label }}{% endblocktranslate %}</span>
                                                 <input class="form-control form-control-sm"
                                                        type="file"
                                                        name="document"
@@ -182,27 +170,24 @@
                 {% endfor %}
             {% endfor %}
         {% endif %}
-        <h2 class="checklist-files__heading">{% translate "Files you have added" %}</h2>
         <div id="document-checks"
              data-document-checks
              data-url="{{ document_checks_url }}">
+            {% if document_checks %}
+                <h2 class="checklist-files__heading">{% translate "Files to check" %}</h2>
+            {% endif %}
             {% for check in document_checks %}
                 {% include "efile/components/document_check.html" with document=check.document fingerprint=check.fingerprint removable=check.removable document_choices_url=check.document_choices_url upload_disclaimers=check.upload_disclaimers %}
             {% endfor %}
         </div>
-        <div class="checklist-files">
-            {% for document in checked_documents %}
-                <article class="checklist-file">
-                    <span class="checklist-file__check"><i class="fa-solid fa-check" aria-hidden="true"></i></span>
-                    <span class="checklist-file__icon"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i></span>
-                    <span>
-                        <strong>{{ document.name|default:document.original_filename }}</strong>
-                        <small>{% translate "Uploaded document" %}</small>
-                    </span>
-                    <span class="status-pill status-pill--ready">{% translate "Added" %}</span>
-                </article>
-            {% endfor %}
-        </div>
+        {% if checked_documents %}
+            <h2 class="checklist-files__heading">{% translate "Files you have checked" %}</h2>
+            <ul class="checklist-files list-unstyled">
+                {% for document in checked_documents %}
+                    <li class="checklist-file">{{ document.name|default:document.original_filename }}</li>
+                {% endfor %}
+            </ul>
+        {% endif %}
         <button class="add-missing-toggle"
                 type="button"
                 data-bs-toggle="collapse"
@@ -215,7 +200,7 @@
                 {% csrf_token %}
                 <input type="hidden" name="action" value="upload" />
                 <label for="checklist-documents" class="form-label">
-                    <strong>{% translate "Choose one or more PDFs" %}</strong>
+                    <strong>{% translate "Choose PDF or Word files" %}</strong>
                 </label>
                 <input class="form-control"
                        id="checklist-documents"

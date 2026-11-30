@@ -25,9 +25,8 @@ or **Save and continue**. Before you close the page, finish the step you are on.
 ## Continue a draft
 
 1. Sign in.
-2. On the filing home page, open **Continue a draft**. Choose **Choose a
-   draft** or **See all my drafts**.
-3. Find your filing. Choose **Continue this filing**.
+2. If you have one draft, choose **Continue a draft** to open it.
+3. If you have several, choose **Choose a draft**. Find your filing and choose **Continue this filing**.
 
 <img src="/img/user-guide/my-drafts.png" alt="My draft e-filings page listing two drafts. Each shows the court, the next step, the number of documents, when it was last worked on, and Continue this filing and Throw this draft away buttons." className="doc-screenshot" width="700" loading="lazy" />
 

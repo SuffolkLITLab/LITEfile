@@ -9,13 +9,6 @@
     <section class="workflow-card">
         <h1>{% translate "Who is involved in this case?" %}</h1>
         {% include "efile/partials/filing_guidance.html" %}
-        <p>
-            {% if existing_court_case %}
-                {% translate "Check the court’s party list below against the names on your documents." %}
-            {% else %}
-                {% translate "Use the names and roles written on your documents." %}
-            {% endif %}
-        </p>
         <details class="mb-3">
             <summary>{% translate "Your contact information" %}</summary>
             <p>
@@ -29,13 +22,13 @@
             </p>
             <a href="{% url 'your_information' jurisdiction %}?edit=1{% if return_to %}&amp;return_to={{ return_to }}{% endif %}">{% translate "Edit your contact information" %}</a>
         </details>
-        <p class="workflow-lede">
+        <p>
             {% if existing_court_case %}
-                {% translate "Choose who you are filing for." %}
+                {% translate "Check the court’s party list below against the names on your documents." %}
             {% elif case_has_parties %}
                 {% translate "Check the list and choose your role." %}
             {% else %}
-                {% translate "Choose your role, then add the other people in the case." %}
+                {% translate "Use the names and roles written on your documents." %}
             {% endif %}
         </p>
         {% if named_in_document %}

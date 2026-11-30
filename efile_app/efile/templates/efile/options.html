@@ -27,95 +27,39 @@
         {% include "efile/components/profile_header.html" %}
         <main class="options-shell flex-grow-1">
             <section class="options-page" aria-labelledby="options-title">
-                <h1 id="options-title">{% translate "File forms and documents with the court" %}</h1>
+                <h1 id="options-title">{% translate "File with the court" %}</h1>
                 {% include "efile/components/cook_county_warning.html" %}
-                <div class="options-lede">{{ config.jurisdiction.copyedit.landing_text | md_to_html }}</div>
+                {% if config.jurisdiction.copyedit.landing_text %}
+                    <div class="options-lede">{{ config.jurisdiction.copyedit.landing_text | md_to_html }}</div>
+                {% endif %}
                 {% include "efile/components/inline_messages.html" %}
-                {% if not is_logged_in %}
-                    <section class="option-card" aria-labelledby="sign-in-heading">
-                        <div class="option-card__header">
-                            <div class="option-icon">
-                                <i class="fas fa-folder-open" aria-hidden="true"></i>
-                            </div>
-                            <div class="option-content">
-                                <h2 id="sign-in-heading">{% translate "Start making your filing" %}</h2>
-                                <p>{% translate "Sign in or create an account and start making your filing." %}</p>
-                            </div>
-                        </div>
-                        <div class="option-actions">
-                            <a href="{% url 'efile_login' jurisdiction %}" class="btn btn-primary">{% translate "Sign in" %}</a>
-                        </div>
-                    </section>
-                {% else %}
-                    {% if has_case_data or draft_count %}
-                        <details class="option-card option-disclosure">
-                            <summary>
-                                <span class="option-card__header">
-                                    <span class="option-icon">
-                                        <i class="fas fa-pen-to-square" aria-hidden="true"></i>
-                                    </span>
-                                    <span class="option-content">
-                                        <span class="option-heading-line">
-                                            <span class="option-heading">{% translate "Continue a draft" %}</span>
-                                            {% if draft_count %}
-                                                <span class="option-count" aria-hidden="true">{{ draft_count }}</span>
-                                                <span class="visually-hidden">
-                                                    {% blocktranslate count counter=draft_count %}1 draft{% plural %}{{ counter }} drafts{% endblocktranslate %}
-                                                </span>
-                                            {% endif %}
-                                        </span>
-                                        <span class="option-description">
-                                            {% if draft_count > 1 %}
-                                                {% translate "Choose which filing you want to work on." %}
-                                            {% else %}
-                                                {% translate "Resume your filing where you left off." %}
-                                            {% endif %}
-                                        </span>
-                                    </span>
-                                </span>
-                                <span class="option-disclosure__action" aria-hidden="true">
-                                    <span class="option-disclosure__show">{% translate "Show" %}</span>
-                                    <span class="option-disclosure__hide">{% translate "Hide" %}</span>
-                                    <i class="fas fa-chevron-down"></i>
-                                </span>
-                            </summary>
-                            <div class="option-disclosure__body">
+                <div class="filing-home-actions">
+                    {% if is_logged_in %}
+                        <form method="post"
+                              action="{% url 'start_filing' jurisdiction %}"
+                              onsubmit="clearFilingBrowserData()">
+                            {% csrf_token %}
+                            <button class="btn btn-primary"
+                                    type="submit"
+                                    aria-describedby="new-filing-help">{% translate "Start a new filing" %}</button>
+                            <p id="new-filing-help" class="form-text mb-0">{% translate "For a new or existing case." %}</p>
+                        </form>
+                        {% if has_case_data or draft_count %}
+                            <div>
                                 {% if draft_count > 1 %}
-                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% translate "Choose a draft" %}</a>
+                                    <a href="{{ drafts_url }}">{% blocktranslate with count=draft_count %}Choose a draft ({{ count }}){% endblocktranslate %}</a>
+                                {% elif resume_url %}
+                                    <a href="{{ resume_url }}">{% translate "Continue a draft" %}</a>
+                                    <a href="{{ drafts_url }}">{% translate "See all my drafts" %}</a>
                                 {% else %}
-                                    <a href="{{ resume_url }}" class="btn btn-outline-secondary">{% translate "Continue filing" %}</a>
+                                    <a href="{{ drafts_url }}">{% translate "See all my drafts" %}</a>
                                 {% endif %}
-                                <a href="{{ drafts_url }}" class="option-secondary-link">{% translate "See all my drafts" %}</a>
                             </div>
-                        </details>
-                    {% endif %}
-                    {% if plans %}
-                        <details class="option-card option-disclosure">
-                            <summary>
-                                <span class="option-card__header">
-                                    <span class="option-icon">
-                                        <i class="fas fa-list-check" aria-hidden="true"></i>
-                                    </span>
-                                    <span class="option-content">
-                                        <span class="option-heading-line">
-                                            <span class="option-heading">{% translate "My filing plans" %}</span>
-                                            <span class="option-count" aria-hidden="true">{{ plan_count }}</span>
-                                            <span class="visually-hidden">
-                                                {% blocktranslate count counter=plan_count %}1 filing plan{% plural %}{{ counter }} filing plans{% endblocktranslate %}
-                                            </span>
-                                        </span>
-                                        <span class="option-description">
-                                            {% translate "Pick up a court matter you already started gathering documents for." %}
-                                        </span>
-                                    </span>
-                                </span>
-                                <span class="option-disclosure__action" aria-hidden="true">
-                                    <span class="option-disclosure__show">{% translate "Show" %}</span>
-                                    <span class="option-disclosure__hide">{% translate "Hide" %}</span>
-                                    <i class="fas fa-chevron-down"></i>
-                                </span>
-                            </summary>
-                            <div class="option-disclosure__body">
+                        {% endif %}
+                        <a href="{% url 'filing_statuses' jurisdiction %}">{% translate "Check filing status" %}</a>
+                        {% if plans %}
+                            <details class="filing-home-plans">
+                                <summary>{% blocktranslate with count=plan_count %}My filing plans ({{ count }}){% endblocktranslate %}</summary>
                                 <ul class="options-plan-list">
                                     {% for entry in plans %}
                                         <li>
@@ -142,68 +86,25 @@
                                         </li>
                                     {% endfor %}
                                 </ul>
-                                <a href="{% url 'filing_plans' jurisdiction %}"
-                                   class="option-secondary-link">
+                                <a href="{% url 'filing_plans' jurisdiction %}">
                                     {% if plan_count > plans|length %}
                                         {% blocktranslate %}See all {{ plan_count }} filing plans{% endblocktranslate %}
                                     {% else %}
                                         {% translate "Manage my filing plans" %}
                                     {% endif %}
                                 </a>
-                            </div>
-                        </details>
+                            </details>
+                        {% endif %}
+                    {% else %}
+                        <div>
+                            <a href="{% url 'efile_login' jurisdiction %}" class="btn btn-primary">{% translate "Sign in" %}</a>
+                            <a href="{% url 'efile_register' jurisdiction %}">{% translate "Create an account" %}</a>
+                        </div>
                     {% endif %}
-                    <section class="option-card" aria-labelledby="start-filing-heading">
-                        <div class="option-card__header">
-                            <div class="option-icon">
-                                <i class="fas fa-file-circle-plus" aria-hidden="true"></i>
-                            </div>
-                            <div class="option-content">
-                                <h2 id="start-filing-heading">{% translate "Start a new filing" %}</h2>
-                                <p>{% translate "File documents into an existing case or begin a new case." %}</p>
-                            </div>
-                        </div>
-                        <form method="post"
-                              class="option-actions"
-                              action="{% url 'start_filing' jurisdiction %}"
-                              onsubmit="clearFilingBrowserData()">
-                            {% csrf_token %}
-                            <button class="btn btn-primary" type="submit">{% translate "Start filing" %}</button>
-                        </form>
-                    </section>
-                    <section class="option-card" aria-labelledby="my-filings-heading">
-                        <div class="option-card__header">
-                            <div class="option-icon">
-                                <i class="fas fa-file-circle-check" aria-hidden="true"></i>
-                            </div>
-                            <div class="option-content">
-                                <h2 id="my-filings-heading">{% translate "My filings" %}</h2>
-                                <p>{% translate "See the status of all documents you have e-filed with the court." %}</p>
-                            </div>
-                        </div>
-                        <div class="option-actions">
-                            <a href="{% url 'filing_statuses' jurisdiction %}"
-                               class="btn btn-outline-secondary">{% translate "View filings" %}</a>
-                        </div>
-                    </section>
-                {% endif %}
-                {% if has_document_finder %}
-                    <section class="option-card" aria-labelledby="find-documents-heading">
-                        <div class="option-card__header">
-                            <div class="option-icon">
-                                <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-                            </div>
-                            <div class="option-content">
-                                <h2 id="find-documents-heading">{% translate "Find the documents you need" %}</h2>
-                                <p>{% translate "See which forms are often filed for what you want to do, and where to get them." %}</p>
-                            </div>
-                        </div>
-                        <div class="option-actions">
-                            <a href="{% url 'find_documents' jurisdiction %}"
-                               class="btn btn-outline-primary">{% translate "Find documents" %}</a>
-                        </div>
-                    </section>
-                {% endif %}
+                    {% if has_document_finder %}
+                        <a href="{% url 'find_documents' jurisdiction %}">{% translate "Find the documents you need" %}</a>
+                    {% endif %}
+                </div>
                 {% if config.jurisdiction.copyedit.post_action_text %}
                     <div class="options-afterword">{{ config.jurisdiction.copyedit.post_action_text | md_to_html }}</div>
                 {% endif %}

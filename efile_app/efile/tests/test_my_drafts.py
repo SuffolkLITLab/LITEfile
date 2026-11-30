@@ -129,11 +129,7 @@ def test_the_options_page_sends_a_filer_with_several_drafts_to_the_list(client, 
 
     assert response.context["draft_count"] == 2
     content = response.content.decode()
-    assert DRAFTS_URL in content
-    assert "Continue a draft" in content
-    assert '<details class="option-card option-disclosure">' in content
-    assert '<span class="option-count" aria-hidden="true">2</span>' in content
-    assert '<details class="option-card option-disclosure" open>' not in content
+    assert f'<a href="{DRAFTS_URL}">Choose a draft (2)</a>' in content
 
 
 @pytest.mark.django_db

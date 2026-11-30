@@ -20,9 +20,6 @@
         </p>
         {% include "efile/components/finder_help.html" %}
     {% else %}
-        <p class="public-page-intro">
-            {% translate "Tell us what you want to do. We will show the documents filings like it often include, and where to get the forms." %}
-        </p>
         <form method="get" class="finder-search" role="search">
             {% if return_query %}
                 <input type="hidden" name="from" value="upload" />
@@ -52,15 +49,12 @@
             </div>
             <button class="btn btn-primary finder-search__submit" type="submit">{% translate "Search" %}</button>
         </form>
-        <p id="finder-status" class="finder-status" role="status">
-            {% if searched %}
+        {% if searched %}
+            <p id="finder-status" class="finder-status" role="status">
                 {% blocktranslate count counter=results|length with query=query %}1 guide matches “{{ query }}”.{% plural %}{{ counter }} guides match “{{ query }}”.{% endblocktranslate %}
-            {% endif %}
-        </p>
+            </p>
+        {% endif %}
         {% if results %}
-            {% if searched and results|length > 1 %}
-                <p class="finder-hint">{% translate "Choose the one that sounds most like your situation." %}</p>
-            {% endif %}
             <ul class="finder-results">
                 {% for result in results %}
                     <li class="finder-result">

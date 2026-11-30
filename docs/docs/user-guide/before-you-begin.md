@@ -52,10 +52,10 @@ download it and upload it to LITEfile.
 ## Use "Find documents" in LITEfile
 
 LITEfile can suggest forms for common tasks. On the start screen, choose
-**Find documents**. Type what you want to do, like "get my security deposit
+**Find the documents you need**. Type what you want to do, like "get my security deposit
 back." Then pick the guide that fits.
 
-<img src="/img/user-guide/find-forms-results.png" alt="Find the documents you need page. A search for getting a security deposit back shows guides for suing in small claims court, evicting a tenant and responding to an eviction." className="doc-screenshot" width="700" loading="lazy" />
+<img src="/img/user-guide/find-forms-results.png" alt="Find the documents you need page. A search for getting a security deposit back shows a guide to suing in small claims court." className="doc-screenshot" width="700" loading="lazy" />
 <p className="screenshot-caption">Search for what you want to do, then pick the guide that sounds most like your situation.</p>
 
 Each guide lists forms and where to get them. Links open a new tab. These

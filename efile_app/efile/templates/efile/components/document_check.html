@@ -7,7 +7,6 @@
     {% if upload_disclaimers %}
         <details>
             <summary>{% translate "Information from the court about filing rules" %}</summary>
-            <p>{% translate "These rules apply to documents you file with the court." %}</p>
             {% include "efile/partials/court_disclaimers.html" with court_disclaimers=upload_disclaimers only %}
         </details>
     {% endif %}

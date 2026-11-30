@@ -84,11 +84,7 @@
                            multiple />
                     <span class="drop-zone__icon"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
                     <label for="documents-input"><strong>{% translate "Choose PDF or Word files or drag them here" %}</strong></label>
-                    <span class="requirements-strip" id="upload-requirements">
-                        <span><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> {% translate "PDF or Word (DOC or DOCX)" %}</span>
-                        <span><i class="fa-solid fa-weight-hanging" aria-hidden="true"></i> {% translate "10 MB per file" %}</span>
-                        <span><i class="fa-solid fa-eye" aria-hidden="true"></i> {% translate "Text must be readable" %}</span>
-                    </span>
+                    <span class="drop-zone__requirements" id="upload-requirements">{% translate "PDF, DOC or DOCX · 10 MB per file. Text must be readable." %}</span>
                     <span class="drop-zone__preparation" id="upload-preparation">
                         {% if flatten_pdf_forms %}
                             {% ui_text "upload_documents.preparation_help" %}
@@ -178,12 +174,12 @@
             <p>{% translate "Your files are kept only as long as needed for your filing. They are never used to train AI." %}</p>
             <p>{% translate "You can file without AI. We will still look for form and case numbers." %}</p>
         </template>
-        <section class="document-list" aria-labelledby="uploaded-heading">
-            <div class="document-list__heading">
-                <h2 id="uploaded-heading">{% translate "Your documents" %}</h2>
-                <span class="badge text-bg-light">{{ documents|length }}</span>
-            </div>
-            {% if documents %}
+        {% if documents %}
+            <section class="document-list" aria-labelledby="uploaded-heading">
+                <div class="document-list__heading">
+                    <h2 id="uploaded-heading">{% translate "Your documents" %}</h2>
+                    <span class="badge text-bg-light">{{ documents|length }}</span>
+                </div>
                 {% for document in documents %}
                     <article class="document-row" data-document-id="{{ document.id }}">
                         <span class="document-row__icon"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i></span>
@@ -212,19 +208,8 @@
                     </article>
                     {% include "efile/components/document_preview.html" %}
                 {% endfor %}
-            {% else %}
-                <div class="document-list__empty">
-                    <i class="fa-regular fa-file-lines" aria-hidden="true"></i>
-                    <p>
-                        {% if preparation_job %}
-                            {% translate "Your uploaded files will appear here when preparation finishes." %}
-                        {% else %}
-                            {% translate "No documents uploaded yet." %}
-                        {% endif %}
-                    </p>
-                </div>
-            {% endif %}
-        </section>
+            </section>
+        {% endif %}
         <div class="workflow-actions">
             {% comment %}
             Back follows the way this filing started: the start menu or a plan
