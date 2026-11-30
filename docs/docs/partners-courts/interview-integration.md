@@ -116,7 +116,7 @@ mean the person operating the browser is necessarily a party.
 
 Documents use stable source IDs, `lead` or `supporting` roles, and SHA-256 hashes.
 A nonempty handoff bundle must contain exactly one lead; the lead can appear
-anywhere in the list. The limits are 20 PDFs, 10 MB
+anywhere in the list. The limits are 20 PDFs, 25 MB
 per PDF, 100 parties, and 512 KB of JSON metadata. Unknown source facts and numeric
 suggestions remain in the receipt; numeric suggestions never populate resolved
 court-code fields. Supported questionnaire answers `has_children` and

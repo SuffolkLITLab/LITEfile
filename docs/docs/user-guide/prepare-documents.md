@@ -17,7 +17,9 @@ LITEfile can upload.
 
 - [ ] **File type:** PDF (`.pdf`) or Word (`.doc` or `.docx`). LITEfile turns
       Word files into PDFs for the court.
-- [ ] **Size:** 10 MB or less for each file.
+- [ ] **Size:** 25 MB or less for each file. For an Illinois trial court, all the
+      prepared PDFs in one filing must total 50 MB or less, even if you upload
+      them in separate batches.
 - [ ] **Signed:** Your signature is on every line that asks for it. A typed
       signature like `/s/ Jordan Rivera` ("/s/" means "signed") is often allowed. Check your form's
       instructions.

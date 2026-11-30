@@ -99,7 +99,7 @@ def _enqueue(draft, files, request_token, replacement_id):
         data = file.read(settings.MAX_FILE_SIZE + 1)
         file.seek(0)
         if not data or len(data) > settings.MAX_FILE_SIZE:
-            raise PreparationError("Choose a file that is not empty and is up to 10 MB.")
+            raise PreparationError(f"Choose a file that is not empty and is up to {settings.MAX_FILE_SIZE_MB} MB.")
         total += len(data)
         if total > settings.DOCUMENT_PREPARATION_BATCH_BYTES:
             raise PreparationError("Choose up to 50 MB at a time. You can add more files after these are ready.")

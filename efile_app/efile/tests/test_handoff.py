@@ -9,7 +9,7 @@ from django.urls import reverse
 from efile.models import FilingDraft, InterviewHandoff
 from efile.services.handoff import HandoffError, create_correction, effective_hints, resolve_metadata, unique_match
 from efile.tests.helpers import reviewed_document
-from efile.tests.pdf_helpers import pdf_bytes
+from efile.tests.pdf_helpers import pdf_bytes, pdf_of_size
 
 pytestmark = pytest.mark.django_db
 PDF = pdf_bytes()
@@ -1175,3 +1175,11 @@ def test_conflict_page_uses_current_saved_choices(client, replacement_draft):
     assert response.status_code == 409
     assert b"Newer choice" in response.content
     assert search.call_args.kwargs["case_type"] == "newer-choice"
+
+
+def test_handoff_accepts_full_size_pdf(client, source, payload, storage):
+    data = pdf_of_size(25 * 1024 * 1024)
+    payload["documents"][0]["sha256"] = hashlib.sha256(data).hexdigest()
+    response = send(client, source, payload, data)
+    assert response.status_code == 201, response.content
+    assert FilingDraft.objects.get().documents.get().size == len(data)

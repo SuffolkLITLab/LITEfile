@@ -132,7 +132,7 @@
                                     <select id="waiver-filing-type" class="form-select mb-2"></select>
                                     <label for="waiver-document-type">{% translate "Who can see this document?" %}</label>
                                     <select id="waiver-document-type" class="form-select mb-2"></select>
-                                    <label for="waiver-file">{% translate "Fee waiver document (PDF or Word, up to 10 MB)" %}</label>
+                                    <label for="waiver-file">{% blocktranslate %}Fee waiver document (PDF or Word, up to {{ max_file_size_mb }} MB){% endblocktranslate %}</label>
                                     <input type="file"
                                            id="waiver-file"
                                            accept=".pdf,.doc,.docx"

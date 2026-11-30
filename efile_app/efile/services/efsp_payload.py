@@ -7,6 +7,7 @@ with another is a bug that only shows up as a wrong number on a real filing.
 """
 
 import logging
+import re
 import time
 
 import requests
@@ -194,6 +195,35 @@ def add_cook_srl_reference(payload, draft, *, lookups=None):
         payload.pop("cross_references", None)
 
 
+def _check_illinois_envelope_size(draft, documents, storage):
+    # Illinois's 50 MiB limit applies to circuit courts. Tyler prefixes reviewing
+    # court codes with T in test and P in production, including their Cloud variants.
+    if draft.jurisdiction != "illinois":
+        return
+    court = draft.court_code.partition(":")[0].lower()
+    if court == "ardc" or re.fullmatch(r"[tp](?:ac[1-5]|supcrt)", court):
+        return
+
+    limit = 50 * 1024 * 1024
+    total = sum(doc.size for doc in documents if doc.size is not None)
+    missing = [doc for doc in documents if doc.size is None]
+    # A prepared PDF fits the per-file limit. Look up legacy sizes only when
+    # the missing bytes could decide whether the envelope fits.
+    if total <= limit < total + len(missing) * settings.MAX_FILE_SIZE:
+        try:
+            for doc in missing:
+                total += storage.get_file_size(doc.s3_key)
+                if total > limit:
+                    break
+        except (BotoCoreError, ClientError, RuntimeError) as error:
+            raise PayloadValidationError("We could not check the size of your PDFs. Try again.") from error
+    if total > limit:
+        raise PayloadValidationError(
+            "Illinois trial courts accept up to 50 MB of PDFs in one filing. "
+            "Go back to your documents and remove or reduce a PDF before continuing."
+        )
+
+
 def bind_filing_documents(payload, draft):
     """Rebuild every document from this draft's stored bytes and selections.
 
@@ -205,6 +235,7 @@ def bind_filing_documents(payload, draft):
     if not documents or not isinstance(bundles, list) or len(bundles) != len(documents):
         raise PayloadValidationError("The documents changed. Reload Review before continuing.")
     handler = S3UploadHandler()
+    _check_illinois_envelope_size(draft, documents, handler)
     rebuilt = []
     for bundle, document in zip(bundles, documents, strict=True):
         if not isinstance(bundle, dict) or not document.s3_key:

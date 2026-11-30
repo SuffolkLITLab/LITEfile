@@ -84,7 +84,7 @@
                            multiple />
                     <span class="drop-zone__icon"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
                     <label for="documents-input"><strong>{% translate "Choose PDF or Word files or drag them here" %}</strong></label>
-                    <span class="drop-zone__requirements" id="upload-requirements">{% translate "PDF, DOC or DOCX · 10 MB per file. Text must be readable." %}</span>
+                    <span class="drop-zone__requirements" id="upload-requirements">{% blocktranslate %}PDF, DOC or DOCX · {{ max_file_size_mb }} MB per file. Text must be readable.{% endblocktranslate %}</span>
                     <span class="drop-zone__preparation" id="upload-preparation">
                         {% if flatten_pdf_forms %}
                             {% ui_text "upload_documents.preparation_help" %}

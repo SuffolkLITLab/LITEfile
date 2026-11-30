@@ -9,7 +9,7 @@ from django.urls import reverse
 from efile.models import FilingDocument
 from efile.services.fee_quotes import fee_inputs_token
 from efile.services.waiver_documents import WAIVER_TYPE, has_waiver_document, waiver_filing_types
-from efile.tests.pdf_helpers import pdf_bytes
+from efile.tests.pdf_helpers import pdf_bytes, pdf_of_size
 from efile.tests.test_review_submit_flow import submission_draft as _submission_draft
 
 payment_draft = _submission_draft
@@ -128,6 +128,17 @@ def storage():
         handler.upload_file.return_value = {"success": True, "key": "waivers/test.pdf"}
         handler.get_public_url.return_value = "https://example.com/waiver.pdf"
         yield handler
+
+
+def test_waiver_accepts_full_size_pdf(client, payment_draft, storage):
+    from efile.utils.s3_upload_handler import S3UploadHandler
+
+    storage.validate_file.side_effect = S3UploadHandler().validate_file
+    file = SimpleUploadedFile("waiver.pdf", pdf_of_size(25 * 1024 * 1024), content_type="application/pdf")
+    with patch("efile.services.waiver_documents._codes", side_effect=codes):
+        response = client.post(endpoint(payment_draft), upload_data(payment_draft, document=file))
+    assert response.status_code == 200, response.content
+    assert payment_draft.documents.get(role="supporting").size == file.size
 
 
 def test_upload_preserves_case_lead_and_step_and_invalidates_quote(client, payment_draft, storage):

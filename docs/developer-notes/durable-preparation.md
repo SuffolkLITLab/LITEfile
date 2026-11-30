@@ -32,7 +32,7 @@ draft lock, precommitted storage journal and active storage leases; late workers
 cannot publish documents after the freeze. Failed storage cleanup retains
 ownership for subsequent privacy deletion.
 
-The reviewed upload batch limit is ten files and 50 MB, with the existing 10 MB limit per file. Larger
+The reviewed upload batch limit is ten files and 50 MB, with a 25 MB limit per file. Larger
 sets can be added in successive batches. The feature is disabled by default;
 synchronous callers such as handoff retain their existing contract. Converting
 an invalid file now produces a saved, actionable batch failure rather than an

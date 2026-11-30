@@ -192,6 +192,12 @@ class S3UploadHandler:
             "get_object", Params={"Bucket": self.bucket_name, "Key": s3_key}, ExpiresIn=expiration
         )
 
+    def get_file_size(self, s3_key):
+        """Read the stored filing copy's byte length without downloading it."""
+        if not self._ensure_initialized():
+            raise RuntimeError("Document storage is unavailable")
+        return self.s3_client.head_object(Bucket=self.bucket_name, Key=s3_key)["ContentLength"]
+
     def delete_file(self, s3_key):
         """
         Delete a file from S3
@@ -275,7 +281,7 @@ class S3UploadHandler:
             return "." + filename.rsplit(".", 1)[1].lower()
         return ""
 
-    def validate_file(self, file_obj, max_size_mb=10, allowed_types=None):
+    def validate_file(self, file_obj, max_size_mb=None, allowed_types=None):
         """
         Validate uploaded file
 
@@ -291,6 +297,8 @@ class S3UploadHandler:
             allowed_types = [".pdf", ".doc", ".docx", ".txt"]
 
         # Check file size
+        if max_size_mb is None:
+            max_size_mb = settings.MAX_FILE_SIZE_MB
         max_size_bytes = max_size_mb * 1024 * 1024
         if file_obj.size > max_size_bytes:
             return {"valid": False, "error": f"File size exceeds {max_size_mb}MB limit"}

@@ -67,7 +67,7 @@ Your files listed under **Your documents**, each marked **Ready**.
   window also lets you go on without skipping.
 - **"Your documents need attention":** Choose **Retry preparation**, or
   **Remove this upload** and try again.
-- **File won't upload:** Check it is a PDF or Word file under 10 MB with no
+- **File won't upload:** Check it is a PDF or Word file of 25 MB or less with no
   password.
 - **"Print your file to PDF and upload that copy":** Open the file, choose
   **Print**, then **Save as PDF**. Upload the new copy.

@@ -44,7 +44,7 @@ def waiver_documents(request, jurisdiction):
         if len(files) != 1:
             raise ValueError("Choose one PDF or Word document to upload.")
         file = files[0]
-        validation = handler.validate_file(file, max_size_mb=10, allowed_types=[".pdf", ".doc", ".docx"])
+        validation = handler.validate_file(file, allowed_types=[".pdf", ".doc", ".docx"])
         if not validation["valid"]:
             raise ValueError(validation["error"])
         if not handler._ensure_initialized():

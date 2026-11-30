@@ -287,3 +287,42 @@ def test_orphan_attachment_names_pdf_and_links_to_correction(grouped, monkeypatc
     actions = error_actions(draft, data, caught.value.problems)
     assert actions[0]["label"] == "Fix document roles in Organize documents"
     assert f"draft={draft.pk}&return_to=review" in actions[0]["url"]
+
+
+@pytest.mark.parametrize(
+    "jurisdiction,court,extra_bytes,blocked",
+    [
+        ("illinois", "adams", 0, False),
+        ("illinois", "cook:chd1", 1, True),
+        ("illinois", "dupage:ecf4", 1, True),
+        ("illinois", "PAC1:CL", 1, False),
+        ("illinois", "TSUPCRT", 1, False),
+        ("massachusetts", "507", 1, False),
+    ],
+)
+def test_envelope_limit_counts_all_prepared_pdfs(grouped, monkeypatch, jurisdiction, court, extra_bytes, blocked):
+    draft, lead, child = grouped
+    draft.jurisdiction = jurisdiction
+    draft.court_code = court
+    draft.documents.update(size=25 * 1024 * 1024)
+    if extra_bytes:
+        FilingDocument.objects.create(draft=draft, role="supporting", sort_order=1, size=extra_bytes, s3_key="fee.pdf")
+    if blocked:
+        with pytest.raises(PayloadValidationError, match="50 MB"):
+            payload(draft, monkeypatch)
+    else:
+        payload(draft, monkeypatch)
+
+
+def test_envelope_checks_legacy_pdf_size_from_storage(grouped, monkeypatch):
+    draft, _, _ = grouped
+    draft.documents.update(size=25 * 1024 * 1024)
+    FilingDocument.objects.create(draft=draft, role="supporting", sort_order=1, size=None, s3_key="legacy.pdf")
+    get_size = Mock(return_value=1)
+    monkeypatch.setattr("efile.services.efsp_payload.S3UploadHandler.get_file_size", get_size)
+    with pytest.raises(PayloadValidationError, match="50 MB"):
+        payload(draft, monkeypatch)
+    get_size.assert_called_once_with("legacy.pdf")
+    get_size.side_effect = RuntimeError("unavailable")
+    with pytest.raises(PayloadValidationError, match="Try again"):
+        payload(draft, monkeypatch)

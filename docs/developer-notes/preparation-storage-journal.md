@@ -21,8 +21,8 @@ These are operational bounds, not a transactional guarantee from S3: a storage
 service that completes a timed-out write after the grace period would require
 later reconciliation. Ownership records remain available for privacy cleanup.
 
-Preparation permits at most ten files and 50 MB per batch, with the existing
-10 MB per-file limit. Its child deadline is `max(300, 30 + 120 × files)` seconds,
+Preparation permits at most ten files and 50 MB per batch, with a
+25 MB per-file limit. Its child deadline is `max(300, 30 + 120 × files)` seconds,
 with a 768 MB address-space limit. A deadline failure asks the filer to split the
 batch; it does not repeat the same expensive work three times. Transient errors
 retain the bounded three-attempt policy.

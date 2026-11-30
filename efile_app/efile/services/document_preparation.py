@@ -120,7 +120,9 @@ def _gotenberg(content, suffix, route, data=None):
             for chunk in response.iter_content(64 * 1024):
                 result.extend(chunk)
                 if len(result) > limit:
-                    raise PreparationError("This PDF is over 10 MB. Split it into smaller files and upload them.")
+                    raise PreparationError(
+                        f"This PDF is over {settings.MAX_FILE_SIZE_MB} MB. Split it into smaller files and upload them."
+                    )
                 if time.monotonic() > deadline:
                     raise requests.Timeout()
             return bytes(result)
@@ -263,7 +265,7 @@ def prepare_document(uploaded_file, jurisdiction):
     content = uploaded_file.read(settings.MAX_FILE_SIZE + 1)
     uploaded_file.seek(0)
     if not content or len(content) > settings.MAX_FILE_SIZE:
-        raise PreparationError("Choose a file that is not empty and is up to 10 MB.")
+        raise PreparationError(f"Choose a file that is not empty and is up to {settings.MAX_FILE_SIZE_MB} MB.")
     operation = "unchanged"
     inspected = inspect_pdf(content) if suffix == ".pdf" else None
     upload_has_form_fields = bool(inspected[1]) if inspected is not None else None
@@ -284,6 +286,10 @@ def prepare_document(uploaded_file, jurisdiction):
             operation = "converted_flattened" if operation == "converted" else "flattened"
     elif inspected is None:
         inspect_pdf(content)
+    if len(content) > settings.MAX_FILE_SIZE:
+        raise PreparationError(
+            f"This PDF is over {settings.MAX_FILE_SIZE_MB} MB. Split it into smaller files and upload them."
+        )
     return PreparedDocument(content, filename, operation, upload_has_form_fields)
 
 
