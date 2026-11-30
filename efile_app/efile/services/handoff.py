@@ -226,8 +226,8 @@ def validate_payload(payload, source_config, files, *, require_lead=True):
         ):
             raise HandoffError("return_url must use an allowed HTTPS origin.")
     documents = payload.get("documents", [])
-    if not isinstance(documents, list) or len(documents) > 20:
-        raise HandoffError("documents must be a list of up to 20 documents.")
+    if not isinstance(documents, list) or len(documents) > settings.LITEFILE_HANDOFF_MAX_DOCUMENTS:
+        raise HandoffError(f"documents must be a list of up to {settings.LITEFILE_HANDOFF_MAX_DOCUMENTS} documents.")
     ids = set()
     leads = 0
     for document in documents:

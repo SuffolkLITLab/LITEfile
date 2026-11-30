@@ -1,4 +1,8 @@
+import json
+from unittest.mock import Mock
+
 import pytest
+import requests
 from django.urls import reverse
 
 from efile.models import FilingDocument, FilingDraft, FilingParty
@@ -404,3 +408,61 @@ def test_free_filing_explanation_requires_current_zero_quote(client, submission_
     assert "Your confirmed total is $0, so you will not be charged." in body
     assert ("Test fee item" in body) is (not visible and not stale)
     assert ("Submit and pay" in body) is (total != "0.00" and not stale)
+
+
+@pytest.mark.django_db
+def test_size_rejection_at_submission_returns_the_draft_for_correction(client, submission_draft, monkeypatch):
+    # A fee waiver skips the fee quote, so submission is the first size check.
+    submission_draft.selected_payment_account_id = "waiver"
+    submission_draft.selected_payment_account_type = "WV"
+    submission_draft.save()
+    monkeypatch.setattr("efile.views.submission.validate_filing_payment", lambda *args: None)
+    monkeypatch.setattr("efile.views.submission.validate_acceptance", lambda *args: {})
+    monkeypatch.setattr("efile.views.session_api.prepare_efile_payload", lambda *args, **kwargs: None)
+    rejection = {
+        "type": "Malformed Interview",
+        "description": "All Documents combined are too big! Must be max52428800, are 60000000",
+    }
+    upstream = Mock(status_code=500, text=json.dumps(rejection))
+    upstream.json.return_value = rejection
+    post = Mock(return_value=upstream)
+    monkeypatch.setattr("requests.post", post)
+
+    response = client.post(
+        "/api/submit-final-filing/",
+        {"efile_data": {"al_court_bundle": []}, "confirm_submission": True},
+        content_type="application/json",
+    )
+
+    post.assert_called_once()
+    assert response.status_code == 400, response.content
+    assert "50 MB limit for one filing" in response.json()["error"]
+    assert response.json()["error_actions"][0]["url"].endswith(f"?draft={submission_draft.pk}&return_to=review")
+    submission_draft.refresh_from_db()
+    assert submission_draft.status == FilingDraft.Status.DRAFT
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("times_out", [False, True])
+def test_fee_quote_waits_for_the_court_without_a_database_connection(client, submission_draft, monkeypatch, times_out):
+    submission_draft.selected_payment_account_id = "pay-123"
+    submission_draft.save()
+    monkeypatch.setattr("efile.api.filing_views.validate_filing_payment", lambda *args: None)
+    monkeypatch.setattr("efile.api.filing_views.prepare_efile_payload", lambda *args, **kwargs: None)
+    steps = []
+    monkeypatch.setattr("efile.api.filing_views.release_connection", lambda: steps.append("released"))
+
+    def post(*args, **kwargs):
+        steps.append(kwargs["timeout"])
+        if times_out:
+            raise requests.ReadTimeout
+        return Mock(status_code=200, json=Mock(return_value={}))
+
+    monkeypatch.setattr("requests.post", post)
+
+    response = client.post("/api/payment-fees/", {"efile_data": {"users": []}}, content_type="application/json")
+
+    assert steps == ["released", (10, 180)]
+    assert response.status_code == (504 if times_out else 200), response.content
+    if times_out:
+        assert "took too long" in response.json()["error"]

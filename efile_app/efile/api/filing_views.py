@@ -15,6 +15,7 @@ from efile.utils.jurisdiction_stuff import get_jurisdiction_from_request
 
 from ..services.court_payments import payment_error, validate_filing_payment
 from ..services.current_drafts import get_current_draft
+from ..services.document_preparation_queue import release_connection
 from ..services.efsp_errors import describe_efsp_error, efsp_error_problems, error_actions
 from ..services.efsp_payload import PayloadValidationError, prepare_efile_payload
 from ..services.fee_quotes import fee_inputs_token, fee_quote_summary, quote_from_efsp_response, record_fee_quote
@@ -223,7 +224,26 @@ class FilingAPIViews(APIResponseMixin):
             priced_current_draft = draft is not None and bool(inputs_token) and fee_inputs_token(draft) == inputs_token
 
             logger.info(f"Making request!: {url}")
-            response = requests.post(url, json=efile_data, headers=headers, timeout=60, allow_redirects=False)
+            # The court can take minutes. Give the database connection back to
+            # the pool meanwhile; the next query takes one again.
+            release_connection()
+            try:
+                response = requests.post(
+                    url,
+                    json=efile_data,
+                    headers=headers,
+                    timeout=(10, settings.EFSP_FEE_READ_TIMEOUT_SECONDS),
+                    allow_redirects=False,
+                )
+            except requests.Timeout:
+                logger.warning("EFSP fee request timed out")
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": "The court took too long to calculate fees. Try again in a few minutes.",
+                    },
+                    status=504,
+                )
             logger.info(f"Made request: {response.status_code}")
 
             if response.status_code == 200 or response.status_code == 201:

@@ -397,6 +397,18 @@
     document.getElementById("main-document-cancel").addEventListener("click", () => mainDialog.close());
 
     function addFiles(files) {
+        // Each selection is a separate filing document, even if it refers to
+        // the same PDF. Removal uses its selection ID, never its filename.
+        const merged = mergeFiles(selectedFiles.values(), files);
+        const limits = window.UploadLimits;
+        const problem = limits?.uploadProblem(merged, limits.limitsFrom(input));
+        if (problem) {
+            // Keep the earlier selection; nothing from this one is sent.
+            syncFiles();
+            showError(`${problem} No new files were added.`);
+            return;
+        }
+        errorBox.hidden = true;
         if (files.length && form.dataset.workerPrewake === "true") {
             const body = new FormData();
             body.append("action", "wake_workers");
@@ -407,9 +419,6 @@
                 body
             }).catch(() => {});
         }
-        // Each selection is a separate filing document, even if it refers to
-        // the same PDF. Removal uses its selection ID, never its filename.
-        const merged = mergeFiles(selectedFiles.values(), files);
         selectedFiles.clear();
         mainFileKey = null;
         merged.forEach((file) => selectedFiles.set(String(++nextSelectionId), file));

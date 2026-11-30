@@ -192,12 +192,6 @@ class S3UploadHandler:
             "get_object", Params={"Bucket": self.bucket_name, "Key": s3_key}, ExpiresIn=expiration
         )
 
-    def get_file_size(self, s3_key):
-        """Read the stored filing copy's byte length without downloading it."""
-        if not self._ensure_initialized():
-            raise RuntimeError("Document storage is unavailable")
-        return self.s3_client.head_object(Bucket=self.bucket_name, Key=s3_key)["ContentLength"]
-
     def delete_file(self, s3_key):
         """
         Delete a file from S3

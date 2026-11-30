@@ -79,12 +79,15 @@
                     <input id="documents-input"
                            type="file"
                            name="documents"
+                           data-max-file-bytes="{{ max_file_size_bytes }}"
+                           data-max-batch-bytes="{{ max_batch_bytes }}"
+                           data-max-files="{{ max_batch_files }}"
                            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                            aria-describedby="{% if document_rules_help or order_help %}upload-help {% endif %}upload-requirements upload-preparation"
                            multiple />
                     <span class="drop-zone__icon"><i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i></span>
                     <label for="documents-input"><strong>{% translate "Choose PDF or Word files or drag them here" %}</strong></label>
-                    <span class="drop-zone__requirements" id="upload-requirements">{% blocktranslate %}PDF, DOC or DOCX · {{ max_file_size_mb }} MB per file. Text must be readable.{% endblocktranslate %}</span>
+                    <span class="drop-zone__requirements" id="upload-requirements">{% blocktranslate %}PDF, DOC or DOCX · {{ max_file_size_mb }} MB per file, {{ max_batch_mb }} MB at a time. Text must be readable.{% endblocktranslate %}</span>
                     <span class="drop-zone__preparation" id="upload-preparation">
                         {% if flatten_pdf_forms %}
                             {% ui_text "upload_documents.preparation_help" %}
@@ -360,5 +363,6 @@
 {% block extra_js %}
     <script src="{% static 'js/document-requests.js' %}"></script>
     <script src="{% static 'js/preparation-status.js' %}"></script>
+    <script src="{% static 'js/upload-limits.js' %}"></script>
     <script src="{% static 'js/upload-documents.js' %}"></script>
 {% endblock extra_js %}

@@ -45,6 +45,7 @@ LITEfile follows [Twelve-Factor App](https://12factor.net/) principles, configur
 | `GOTENBERG_USERNAME` | Optional | `""` | HTTP basic auth username for the Gotenberg service. |
 | `GOTENBERG_PASSWORD` | Optional | `""` | HTTP basic auth password for the Gotenberg service. |
 | `DOCUMENT_PREPARATION_TIMEOUT_SECONDS` | No | `45` | Timeout for a conversion or flattening request. |
+| `EFSP_FEE_READ_TIMEOUT_SECONDS` | No | `180` | How long a fee quote waits for the court. Large files can take minutes. |
 
 ---
 

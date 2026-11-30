@@ -2611,3 +2611,5 @@ upload_disclaimers:
   - name: Supreme Court Rule 138
     text: |-
       For civil cases, Supreme Court Rule 138 requires you to redact Personal Identity Information (except the last 4 digits) in all documents and attachments or file them in conjunction with a "Notice of Confidential Information Within Court Filing" Form. Personal Identity Information includes Taxpayer Identification Numbers, Driver’s License Numbers, Financial Account Numbers, Debit/Credit Card Numbers, and any other information as provided by court order or local rule.
+  - name: File size
+    text: Most courts limit the total size of one filing to 50 MB.
