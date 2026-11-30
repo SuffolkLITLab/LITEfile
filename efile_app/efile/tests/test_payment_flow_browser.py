@@ -10,6 +10,7 @@ import os
 import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlsplit
 
 import pytest
 from django.conf import settings
@@ -102,7 +103,7 @@ def test_fees_screen_flows_in_browser(live_server, client, django_user_model, tm
         return {"success": True}
 
     handler.delete_file.side_effect = delete
-    handler.get_public_url.side_effect = lambda key: f"https://synthetic.invalid/{key}"
+    handler.get_public_url.side_effect = lambda key, **kwargs: f"https://synthetic.invalid/{key}"
     handler.s3_client.get_object.side_effect = lambda **kw: {"Body": io.BytesIO(objects[kw["Key"]])}
     files = {
         "waiverFile": ("waiver.pdf", pdf_bytes("Application to waive court fees", pages=2)),
@@ -140,7 +141,12 @@ def test_fees_screen_flows_in_browser(live_server, client, django_user_model, tm
         patch("efile.services.document_uploads.S3UploadHandler", return_value=handler),
         patch("efile.views.upload_documents.S3UploadHandler", return_value=handler),
         patch("efile.utils.s3_upload_handler.S3UploadHandler", return_value=handler),
+        patch("efile.services.efsp_payload.S3UploadHandler", return_value=handler),
         patch("efile.services.waiver_documents._codes", side_effect=codes),
+        patch(
+            "efile.services.document_choices.cached_court_choices",
+            return_value=codes("illinois", "/filing_types/", initial="true", category_id="civil", type_id="contract"),
+        ),
         patch("efile.views.payment.estimate_fees", return_value={}),
         patch("efile.views.payment.payment_accounts", return_value=ACCOUNTS),
         patch("efile.views.review.get_case_questions", return_value=[]),
@@ -194,7 +200,7 @@ def test_illinois_waiver_hierarchy_in_browser(live_server, client, django_user_m
         return {"success": True, "key": key}
 
     handler.upload_file.side_effect = store
-    handler.get_public_url.side_effect = lambda key: f"https://synthetic.invalid/{key}"
+    handler.get_public_url.side_effect = lambda key, **kwargs: f"https://synthetic.invalid/{key}"
     handler.s3_client.get_object.side_effect = lambda **kw: {"Body": io.BytesIO(objects[kw["Key"]])}
     catalog = [
         {"code": "application", "name": "Application"},
@@ -211,7 +217,7 @@ def test_illinois_waiver_hierarchy_in_browser(live_server, client, django_user_m
     def get(url, **kwargs):
         if "/payments/payment-accounts" in url:
             return answer(ACCOUNTS)
-        if url.endswith("/filing_types/"):
+        if urlsplit(url).path.endswith("/filing_types/"):
             return answer(catalog)
         if url.endswith("/document_types"):
             return answer([{"code": "private", "name": "Confidential"}, {"code": "public", "name": "Public"}])
@@ -250,6 +256,7 @@ def test_illinois_waiver_hierarchy_in_browser(live_server, client, django_user_m
         patch("efile.views.waiver_documents.S3UploadHandler", return_value=handler),
         patch("efile.views.document_previews.S3UploadHandler", return_value=handler),
         patch("efile.utils.s3_upload_handler.S3UploadHandler", return_value=handler),
+        patch("efile.services.efsp_payload.S3UploadHandler", return_value=handler),
         patch("efile.views.payment.estimate_fees", return_value={}),
         patch("efile.views.review.get_case_questions", return_value=[]),
     ):

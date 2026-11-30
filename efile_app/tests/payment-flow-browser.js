@@ -79,7 +79,7 @@ async function main() {
             }
         });
     });
-    await context.route("**/api/dropdowns/**", route => {
+    await context.route(/\/api\/(?:dropdowns\/|get-filing-components\/)/, route => {
         const endpoint = new URL(route.request().url()).pathname;
         const choices = {
             "/api/dropdowns/courts/": [{
@@ -94,6 +94,16 @@ async function main() {
                 value: "contract",
                 text: "Contract"
             }],
+            "/api/get-filing-components/": [{
+                code: "lead",
+                name: "Lead Document"
+            }],
+            "/api/dropdowns/document-types/": [{
+                value: "public",
+                text: "No (Public)",
+                confidentiality: "non_confidential"
+            }],
+            "/api/dropdowns/optional-services/": [],
             "/api/dropdowns/filing-types/": [{
                 value: "petition",
                 text: "Petition"
@@ -298,7 +308,7 @@ async function main() {
         await Promise.all([page.waitForEvent("load"), page.locator("#upload-button").click()]);
         await page.locator(".document-row").nth(2).waitFor();
         assert.ok(page.url().includes("return_to=review"), `upload reload lost its origin: ${page.url()}`);
-        await page.locator("#continue-to-analysis").click();
+        await page.locator("#processing-continue").click();
         await page.waitForURL(/extraction-review\/\?.*return_to=review/);
         await Promise.all([page.waitForURL(/organize-documents\/\?.*return_to=review/), page.getByRole("button", {
             name: "Continue"
@@ -348,11 +358,13 @@ async function main() {
         assert.equal(await checks.count(), 0);
         assert.equal(await proceed.isEnabled(), true);
         await addMissing(config.waiverFile);
+        await checks.first().locator("[data-document-type-select]").selectOption("waiver");
         await Promise.all([page.waitForEvent("load"), checks.first().locator("[data-document-confirm]").click()]);
         assert.equal(await checks.count(), 0);
         assert.match(await page.locator(".checklist-files").innerText(), /waiver\.pdf/);
         await Promise.all([page.waitForURL(/organize-documents/), proceed.click()]);
         assert.ok(!visited.some((url) => url.includes("preview-documents")), `visited ${visited}`);
+        await page.waitForLoadState("networkidle");
         console.log("Scenario 9 passed");
     } catch (error) {
         await screenshot("browser-failure-4.png");

@@ -104,6 +104,25 @@ test.describe('authenticated filing plans', () => {
         storageState: process.env.A11Y_MASSACHUSETTS_STORAGE_STATE
     });
 
+    test('a long filing plan name fits the expanded home menu on a phone', async ({
+        page
+    }) => {
+        await page.setViewportSize({
+            width: 320,
+            height: 700
+        });
+        await page.goto('/jurisdiction/massachusetts/options/');
+        const plans = page.locator('.filing-home-plans');
+        await plans.locator('summary').focus();
+        await page.keyboard.press('Enter');
+        const title = plans.locator('li strong').first();
+        await expect(title).toBeVisible();
+        await title.evaluate(element => {
+            element.textContent = 'A'.repeat(255);
+        });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    });
+
     test('accessible: filing plans', async ({
         page
     }) => {

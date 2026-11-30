@@ -275,6 +275,10 @@ def test_bank_payment_browser_flow(live_server, client, django_user_model, tmp_p
     with (
         patch("requests.get", side_effect=get),
         patch("requests.post", side_effect=post),
+        patch(
+            "efile.utils.s3_upload_handler.S3UploadHandler.get_public_url",
+            return_value="https://synthetic.invalid/petition.pdf",
+        ),
         patch("efile.views.payment.estimate_fees", return_value={}),
         patch("efile.views.review.get_case_questions", return_value=[]),
     ):
