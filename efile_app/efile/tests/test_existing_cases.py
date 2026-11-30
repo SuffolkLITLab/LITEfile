@@ -785,13 +785,21 @@ def test_identified_party_with_incomplete_name_can_confirm_and_prepare_fees(impo
     monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: [])
     page = client.get(reverse("parties", args=["illinois"]))
     assert party in [row["party"] for row in page.context["filing_for_candidates"]]
-    assert (surname or "Name unavailable from court").encode() in page.content
+    expected_label = surname or f"Name unavailable from court (party ID {party.external_party_id})"
+    assert expected_label.encode() in page.content
+    assert expected_label.encode() in client.get(url).content
 
     monkeypatch.setattr("efile.views.parties.get_case_questions", lambda draft: [])
     response = client.post(reverse("parties", args=["illinois"]), {"filing_for": party.pk, "return_to": "review"})
     assert response.status_code == 302 and "/review/" in response.url
     party.refresh_from_db()
     assert party.is_filing_party
+    imported.selected_payment_account_id = "test-payment"
+    imported.save(update_fields=["selected_payment_account_id"])
+    monkeypatch.setattr("efile.views.review.get_case_questions", lambda draft: [])
+    review = client.get(response.url)
+    assert review.context["filing_for"] == [expected_label]
+    assert expected_label.encode() in review.content
 
     payload = payload_for(imported)
     reviewed_document(

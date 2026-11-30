@@ -800,7 +800,11 @@ class FilingParty(models.Model):
         name = self.organization_name or " ".join(
             part for part in (self.first_name, self.middle_name, self.last_name, self.suffix) if part
         )
-        return name or (gettext("Name unavailable from court") if self.source == "court" else "")
+        if name or self.source != "court":
+            return name
+        if self.external_party_id:
+            return gettext("Name unavailable from court (party ID %(id)s)") % {"id": self.external_party_id}
+        return gettext("Name unavailable from court")
 
     def __str__(self):
         display_name = " ".join(part for part in [self.first_name, self.middle_name, self.last_name] if part)
