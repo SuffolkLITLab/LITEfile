@@ -1023,6 +1023,10 @@
     display: block;
 }
 
+#checklist-confirm-form .workflow-actions {
+    gap: 0.75rem;
+}
+
 .checklist-files__heading {
     color: var(--text-heading);
     font-size: 1.25rem;
@@ -1030,15 +1034,46 @@
     margin: 0 0 0.75rem;
 }
 
-.checklist-files {
-    border: 1px solid var(--border-default);
+.checklist-pending .document-check {
+    background: var(--surface-subtle);
     border-radius: 12px;
-    overflow: hidden;
+    padding: clamp(1rem, 3vw, 1.5rem);
 }
 
-.checklist-file {
+.checklist-pending .document-type-card {
+    background: transparent;
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.checklist-pending h3 {
     overflow-wrap: anywhere;
-    padding: 0.75rem 1rem;
+}
+
+.checklist-pending [role="status"]:empty {
+    margin: 0;
+}
+
+.checklist-pending .document-preview,
+.checklist-file .document-preview {
+    background: transparent;
+    border: 0;
+    margin: 0;
+}
+
+.checklist-pending .document-preview {
+    margin-block: 0.5rem;
+}
+
+.checklist-pending .document-preview>summary,
+.checklist-file .document-preview>summary {
+    color: var(--better-blue);
+    padding: 0.65rem 0;
+}
+
+.checklist-pending .document-preview__body {
+    background: white;
 }
 
 .checklist-file+.checklist-file {

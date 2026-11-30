@@ -121,17 +121,24 @@ def test_a_filer_cannot_touch_someone_elses_draft(client, user, django_user_mode
 
 
 @pytest.mark.django_db
-def test_the_options_page_sends_a_filer_with_several_drafts_to_the_list(client, user):
+@pytest.mark.parametrize("count", [0, 1, 2])
+def test_home_lists_only_the_filers_active_drafts_in_this_state(client, user, count):
     sign_in(client, user)
-    make_draft(user)
-    make_draft(user)
+    for _ in range(count):
+        make_draft(user)
+    make_draft(user, jurisdiction="vermont")
+    make_draft(user, status=FilingDraft.Status.ABANDONED)
 
     response = client.get(reverse("efile_options", kwargs={"jurisdiction": "illinois"}))
 
-    assert response.context["draft_count"] == 2
+    assert response.context["draft_count"] == count
     page = BeautifulSoup(response.content, "html.parser")
-    link = page.select_one(f'main a[href="{DRAFTS_URL}"]')
-    assert link is not None and link.get_text(strip=True) == "Choose a draft (2)"
+    links = page.select(f'main a[href="{DRAFTS_URL}"]')
+    assert len(links) == (1 if count else 0)
+    if count:
+        badge = links[0].select_one(".option-count")
+        assert badge is not None and badge.get_text(strip=True) == str(count)
+        assert "My drafts" in links[0].get_text()
 
 
 @pytest.mark.django_db

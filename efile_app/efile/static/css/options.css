@@ -70,15 +70,25 @@
 .filing-home-actions {
     display: grid;
     gap: 1rem;
-    justify-items: start;
+    grid-template-columns: minmax(0, 1fr);
     margin-top: 1.5rem;
+    width: min(100%, 24rem);
 }
 
-.filing-home-actions>div {
-    align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem 1.5rem;
+.filing-home-actions .btn {
+    width: 100%;
+}
+
+.option-count {
+    background: var(--surface-accent);
+    border: 1px solid var(--border-accent);
+    border-radius: 999px;
+    color: var(--better-blue);
+    display: inline-block;
+    font-size: 0.8em;
+    margin-inline-start: 0.35rem;
+    min-width: 1.6em;
+    padding-inline: 0.35em;
 }
 
 .filing-home-plans[open]>summary::after {
@@ -113,19 +123,5 @@
 @media (max-width: 576px) {
     .options-shell {
         padding: 0 0.75rem 2.5rem;
-    }
-
-    .filing-home-actions {
-        justify-items: stretch;
-    }
-
-    .filing-home-actions>div {
-        align-items: stretch;
-        flex-direction: column;
-        gap: 0.5rem;
-    }
-
-    .filing-home-actions .btn {
-        width: 100%;
     }
 }

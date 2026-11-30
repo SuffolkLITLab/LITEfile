@@ -44,23 +44,22 @@
                                     aria-describedby="new-filing-help">{% translate "Start a new filing" %}</button>
                             <p id="new-filing-help" class="form-text mb-0">{% translate "For a new or existing case." %}</p>
                         </form>
-                        {% if has_case_data or draft_count %}
-                            <div>
-                                {% if draft_count > 1 %}
-                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% blocktranslate with count=draft_count %}Choose a draft ({{ count }}){% endblocktranslate %}</a>
-                                {% elif resume_url %}
-                                    <a href="{{ resume_url }}" class="btn btn-outline-secondary">{% translate "Continue a draft" %}</a>
-                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% translate "See all my drafts" %}</a>
-                                {% else %}
-                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% translate "See all my drafts" %}</a>
-                                {% endif %}
-                            </div>
+                        {% if draft_count %}
+                            <a href="{{ drafts_url }}" class="btn btn-outline-secondary">
+                                {% translate "My drafts" %}
+                                <span class="option-count" aria-hidden="true">{{ draft_count }}</span>
+                                <span class="visually-hidden">{% blocktranslate count count=draft_count %}1 saved draft{% plural %}{{ count }} saved drafts{% endblocktranslate %}</span>
+                            </a>
                         {% endif %}
                         <a href="{% url 'filing_statuses' jurisdiction %}"
                            class="btn btn-outline-secondary">{% translate "Check filing status" %}</a>
                         {% if plans %}
                             <details class="filing-home-plans">
-                                <summary class="btn btn-outline-secondary dropdown-toggle">{% blocktranslate with count=plan_count %}My filing plans ({{ count }}){% endblocktranslate %}</summary>
+                                <summary class="btn btn-outline-secondary dropdown-toggle">
+                                    {% translate "My filing plans" %}
+                                    <span class="option-count" aria-hidden="true">{{ plan_count }}</span>
+                                    <span class="visually-hidden">{% blocktranslate count count=plan_count %}1 saved plan{% plural %}{{ count }} saved plans{% endblocktranslate %}</span>
+                                </summary>
                                 <ul class="options-plan-list">
                                     {% for entry in plans %}
                                         <li>
@@ -98,11 +97,9 @@
                             </details>
                         {% endif %}
                     {% else %}
-                        <div>
-                            <a href="{% url 'efile_login' jurisdiction %}" class="btn btn-primary">{% translate "Sign in" %}</a>
-                            <a href="{% url 'efile_register' jurisdiction %}"
-                               class="btn btn-outline-secondary">{% translate "Create an account" %}</a>
-                        </div>
+                        <a href="{% url 'efile_login' jurisdiction %}" class="btn btn-primary">{% translate "Sign in" %}</a>
+                        <a href="{% url 'efile_register' jurisdiction %}"
+                           class="btn btn-outline-secondary">{% translate "Create an account" %}</a>
                     {% endif %}
                     {% if has_document_finder %}
                         <a href="{% url 'find_documents' jurisdiction %}"

@@ -4,6 +4,7 @@ import io
 from unittest.mock import MagicMock, patch
 
 import pytest
+from bs4 import BeautifulSoup
 from django.test import Client
 from django.urls import reverse
 
@@ -192,6 +193,24 @@ def test_prepared_unchecked_files_stay_inline(client, draft, added, page):
         response = client.get(url)
     assert response.status_code == 200
     assert f'data-document-id="{added.pk}"' in response.content.decode()
+
+
+def test_checklist_previews_each_file_without_repeating_upload_rules(client, draft, added):
+    url = reverse("document_checklist", kwargs={"jurisdiction": draft.jurisdiction})
+    with (
+        patch("efile.views.document_checklist.draft_unavailable_message", return_value=""),
+        patch(
+            "efile.views.document_checks.config_loader.get_upload_disclaimers", return_value=[{"text": "Court rule"}]
+        ),
+    ):
+        response = client.get(url)
+    page = BeautifulSoup(response.content, "html.parser")
+    assert "Information from the court about filing rules" not in page.get_text()
+    for section, document in [("#document-checks", added), (".checklist-files", draft.documents.get(role="lead"))]:
+        preview = page.select_one(f"{section} details[data-pdf-preview]")
+        assert preview is not None and not preview.has_attr("open")
+        content_url = reverse("document_content", args=[draft.jurisdiction, document.pk]) + f"?draft={draft.pk}"
+        assert preview.select_one(f'[data-pdf-url="{content_url}"]') is not None
 
 
 def test_new_file_type_is_saved_with_pdf_check(client, draft, added, monkeypatch):

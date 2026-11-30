@@ -16,10 +16,11 @@ court what each one is.
 
 This screen lists the files you added.
 
-<img src="/img/user-guide/check-documents.png" alt="Check your documents page with a checked Complaint and a newly added Exhibit, filing rules, a document type choice, and a This copy looks right button." className="doc-screenshot" width="700" loading="lazy" />
+<img src="/img/user-guide/check-documents.png" alt="Check your documents page with a checked Complaint and a newly added Exhibit, a document type choice, a collapsed PDF preview, and a This copy looks right button." className="doc-screenshot" width="700" loading="lazy" />
 
 1. Under **Files to check**, choose the document type if asked. If the file
-   is the one you want to send, choose **This copy looks right**.
+   is the one you want to send, choose **This copy looks right**. To see it on
+   this page first, open **Preview PDF**.
 2. Forgot something? Choose **Add a missing document**.
 3. Choose **Continue to organize**.
 
@@ -48,11 +49,6 @@ For each file:
 
 <img src="/img/user-guide/find-filing-type.png" alt="Find my document type search box with the word appearance typed and a matching document type (filing code)." className="doc-screenshot" width="700" loading="lazy" />
 <p className="screenshot-caption">Type a word from your form's title to narrow the list of document types (filing codes).</p>
-
-When you add a missing file on **Check your documents**, check its PDF and
-pick its **Type of document (filing code)** right there. You can also open
-**Information from the court about filing rules**. Your saved case answers
-and AI setting do not change.
 
 Attachments use their lead document’s filing code. Choose optional services and
 email copies on the lead document; each attachment can have its own confidentiality

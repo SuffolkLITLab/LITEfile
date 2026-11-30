@@ -20,7 +20,7 @@ After you sign in, choose what you want to do.
 
 | Choice | Use it to... |
 | --- | --- |
-| **Continue a draft** or **Choose a draft** | Go back to a filing you started but did not send. Only shows if you have one. |
+| **My drafts** | Choose a saved filing to continue. The badge shows how many drafts you have in this state. |
 | **Start a new filing** | Begin sending new papers to the court. |
 | **Check filing status** | See papers you already sent and what the court did. |
 | **Find the documents you need** | Find which forms to use. See [Get your forms ready first](./before-you-begin.md). |
@@ -51,7 +51,7 @@ The top of the page shows your current step and the total number of steps. Tap i
 
 ## If something is different
 
-- **You want to finish an old filing:** Choose **Continue a draft** or **Choose a draft**. See
+- **You want to finish an old filing:** Choose **My drafts**. See
   [Save your work and come back](./save-and-return.md).
 - **You need to file in a different state:** Open the **Menu** and choose
   **File in a different state**.

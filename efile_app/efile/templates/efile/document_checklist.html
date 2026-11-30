@@ -171,20 +171,21 @@
             {% endfor %}
         {% endif %}
         <div id="document-checks"
+             class="checklist-pending"
              data-document-checks
              data-url="{{ document_checks_url }}">
             {% if document_checks %}
                 <h2 class="checklist-files__heading">{% translate "Files to check" %}</h2>
             {% endif %}
             {% for check in document_checks %}
-                {% include "efile/components/document_check.html" with document=check.document fingerprint=check.fingerprint removable=check.removable document_choices_url=check.document_choices_url upload_disclaimers=check.upload_disclaimers %}
+                {% include "efile/components/document_check.html" with document=check.document fingerprint=check.fingerprint removable=check.removable document_choices_url=check.document_choices_url jurisdiction=jurisdiction checklist=True only %}
             {% endfor %}
         </div>
         {% if checked_documents %}
             <h2 class="checklist-files__heading">{% translate "Files you have checked" %}</h2>
             <ul class="checklist-files list-unstyled">
                 {% for document in checked_documents %}
-                    <li class="checklist-file">{{ document.name|default:document.original_filename }}</li>
+                    <li class="checklist-file">{% include "efile/components/document_preview.html" %}</li>
                 {% endfor %}
             </ul>
         {% endif %}

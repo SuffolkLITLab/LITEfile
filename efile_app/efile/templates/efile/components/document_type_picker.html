@@ -4,7 +4,7 @@
      data-document-id="{{ document.pk }}"
      class="form-field document-type-card">
     <input type="hidden" name="document_id" value="{{ document.pk }}" />
-    <h3 id="document-name-{{ document.pk }}">{{ document.name }}</h3>
+    <h3 id="document-name-{{ document.pk }}">{{ document.name|default:document.original_filename }}</h3>
     <label id="document-type-label-{{ document.pk }}"
            for="document-type-{{ document.pk }}">
         {% if short_label %}

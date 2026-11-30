@@ -338,7 +338,11 @@ async function main() {
         await addMissing(config.wrongFile);
         assert.ok(page.url().endsWith("#document-checks"), page.url());
         assert.equal(await proceed.isDisabled(), true, "Continue must wait for the new file's check");
-        await waitForDownload(checks.first());
+        const preview = checks.first().locator("[data-pdf-preview]");
+        assert.equal(await preview.evaluate(element => element.open), false);
+        await preview.locator("summary").click();
+        await waitForDownload(preview);
+        await preview.locator("summary").click();
         await screenshot("07-checklist-check.png");
         await Promise.all([page.waitForEvent("load"), checks.first().locator("[data-document-remove]").click()]);
         assert.equal(await checks.count(), 0);

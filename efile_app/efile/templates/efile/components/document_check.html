@@ -1,5 +1,6 @@
 {% load i18n %}
 <div class="document-check mb-3"
+     {% if checklist %}role="group" aria-labelledby="document-name-{{ document.pk }}"{% endif %}
      data-document-check
      data-document-id="{{ document.pk }}"
      data-fingerprint="{{ fingerprint }}"
@@ -12,25 +13,37 @@
     {% endif %}
     {% if document_choices_url %}
         {% include "efile/components/document_type_picker.html" %}
+    {% elif checklist %}
+        <h3 id="document-name-{{ document.pk }}">{{ document.name|default:document.original_filename }}</h3>
     {% endif %}
     {% if not document.preparation %}
         <p>{% translate "Not ready. Remove this file and upload it again." %}</p>
     {% endif %}
-    <p>
-        <a data-pdf-download
-           href="{% url 'document_content' jurisdiction document.pk %}?draft={{ document.draft_id }}&amp;download=1">{% translate "Download PDF:" %} {{ document.name|default:document.original_filename }}</a>
-        {% if document.original_s3_key or not document.preparation %}
-            · <a href="{% url 'document_content' jurisdiction document.pk %}?draft={{ document.draft_id }}&amp;original=1">{% translate "Download original" %}</a>
-        {% endif %}
-    </p>
+    {% if checklist %}
+        {% include "efile/components/document_preview.html" with short_preview_label=True %}
+    {% else %}
+        <p>
+            <a data-pdf-download
+               href="{% url 'document_content' jurisdiction document.pk %}?draft={{ document.draft_id }}&amp;download=1">{% translate "Download PDF:" %} {{ document.name|default:document.original_filename }}</a>
+            {% if document.original_s3_key or not document.preparation %}
+                · <a href="{% url 'document_content' jurisdiction document.pk %}?draft={{ document.draft_id }}&amp;original=1">{% translate "Download original" %}</a>
+            {% endif %}
+        </p>
+    {% endif %}
     <div class="d-flex flex-wrap gap-2">
         <button type="button"
                 class="btn btn-primary"
                 data-document-confirm
                 {% if not document.preparation %}disabled{% endif %}>{% translate "This copy looks right" %}</button>
         {% if removable %}
-            <button type="button" class="btn btn-outline-secondary" data-document-remove>
-                {% translate "Remove and upload a different file" %}
+            <button type="button"
+                    class="btn {% if checklist %}btn-link{% else %}btn-outline-secondary{% endif %}"
+                    data-document-remove>
+                {% if checklist %}
+                    {% translate "Remove file" %}
+                {% else %}
+                    {% translate "Remove and upload a different file" %}
+                {% endif %}
             </button>
         {% endif %}
     </div>
