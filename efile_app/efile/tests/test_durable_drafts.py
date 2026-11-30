@@ -374,7 +374,7 @@ def test_draft_snapshot_is_json_serializable(django_user_model):
 
 
 @pytest.mark.django_db
-def test_options_page_points_resume_to_draft_workflow_step(client, django_user_model):
+def test_selecting_a_draft_from_the_filing_home_list_resumes_its_workflow_step(client, django_user_model):
     user = django_user_model.objects.create_user(
         username="resume-user",
         password="testpass123",
@@ -391,10 +391,14 @@ def test_options_page_points_resume_to_draft_workflow_step(client, django_user_m
     session[CURRENT_DRAFT_SESSION_KEY] = draft.pk
     session.save()
 
-    response = client.get(reverse("efile_options", kwargs={"jurisdiction": "illinois"}))
+    home = client.get(reverse("efile_options", kwargs={"jurisdiction": "illinois"}))
+    draft_list = reverse("my_drafts", kwargs={"jurisdiction": "illinois"})
+    assert f'href="{draft_list}"'.encode() in home.content
 
-    assert response.status_code == 200
-    assert reverse("organize_documents", kwargs={"jurisdiction": "illinois"}).encode() in response.content
+    response = client.post(draft_list, {"action": "resume", "draft_id": draft.pk})
+
+    assert response.status_code == 302
+    assert response.url == reverse("organize_documents", kwargs={"jurisdiction": "illinois"}) + f"?draft={draft.pk}"
 
 
 @pytest.mark.django_db

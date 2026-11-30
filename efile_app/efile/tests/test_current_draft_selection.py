@@ -135,10 +135,13 @@ def test_a_screen_with_no_filing_of_its_own_starts_one(signed_in, last_months_fi
 
 
 @pytest.mark.django_db
-def test_the_options_page_offers_to_resume_the_filing_it_found(signed_in, last_months_filing):
-    response = signed_in.get(OPTIONS_URL)
+def test_resuming_from_the_home_draft_list_opens_the_selected_filing(signed_in, last_months_filing):
+    home = signed_in.get(OPTIONS_URL)
+    draft_list = home.context["drafts_url"]
+    assert signed_in.get(draft_list).context["drafts"][0]["draft"] == last_months_filing
+    response = signed_in.post(draft_list, {"action": "resume", "draft_id": last_months_filing.pk})
 
-    assert response.context["resume_url"] == (
+    assert response.url == (
         reverse("document_checklist", kwargs={"jurisdiction": "illinois"}) + f"?draft={last_months_filing.pk}"
     )
 

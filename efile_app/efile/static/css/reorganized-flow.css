@@ -1,9 +1,3 @@
-.workflow-shell {
-    width: min(1120px, calc(100% - 2rem));
-    margin: 0 auto;
-    padding: 2rem 0 4rem;
-}
-
 .workflow-progress {
     margin: 0 0 2rem;
     overflow-x: auto;
@@ -15,7 +9,6 @@
     display: flex;
     list-style: none;
     margin: 0;
-    min-width: 850px;
     padding: 0;
 }
 
@@ -81,24 +74,56 @@
     color: var(--better-blue);
 }
 
-.workflow-card {
-    background: #fff;
-    border: 1px solid var(--border-default);
-    border-radius: 16px;
-    box-shadow: 0 12px 36px rgb(20 46 82 / 8%);
-    margin: 0 auto;
-    max-width: 900px;
-    padding: clamp(1.5rem, 4vw, 3rem);
+.workflow-progress__compact {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .workflow-progress {
+        margin-bottom: 1rem;
+        padding: 0;
+    }
+
+    .workflow-progress__wide {
+        display: none;
+    }
+
+    .workflow-progress__compact {
+        display: block;
+    }
+
+    .workflow-progress__compact summary {
+        color: var(--text-heading);
+        cursor: pointer;
+        font-weight: 650;
+        padding: 0.5rem 0;
+    }
+
+    .workflow-progress ol {
+        display: grid;
+        gap: 0.5rem;
+        padding: 0.5rem 0;
+    }
+
+    .workflow-progress__item {
+        align-items: center;
+        display: flex;
+        font-size: 0.9rem;
+        gap: 0.75rem;
+        text-align: start;
+    }
+
+    .workflow-progress__item::before {
+        display: none;
+    }
+
+    .workflow-progress__marker {
+        margin: 0;
+    }
 }
 
 .workflow-card--narrow {
     max-width: 760px;
-}
-
-.workflow-card h1 {
-    font-size: clamp(1.8rem, 4vw, 2.5rem);
-    letter-spacing: -0.025em;
-    margin-bottom: 0.8rem;
 }
 
 .workflow-lede {
@@ -179,24 +204,9 @@
     padding: 0.7rem 1.15rem;
 }
 
-.requirements-strip {
-    background: var(--surface-subtle);
-    border-radius: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.5rem;
-    margin-bottom: 1.3rem;
-    padding: 0.85rem 1rem;
-}
-
-.requirements-strip span {
+.drop-zone__requirements {
     color: var(--text-body);
     font-size: 0.9rem;
-}
-
-.requirements-strip i {
-    color: var(--better-blue);
-    margin-right: 0.35rem;
 }
 
 .drop-zone {
@@ -437,22 +447,6 @@
 .status-pill--additional {
     background: var(--border-subtle);
     color: var(--text-muted);
-}
-
-.document-list__empty {
-    border: 1px solid var(--border-default);
-    border-radius: 10px;
-    color: var(--text-muted);
-    padding: 1.5rem;
-    text-align: center;
-}
-
-.document-list__empty i {
-    font-size: 1.6rem;
-}
-
-.document-list__empty p {
-    margin: 0.4rem 0 0;
 }
 
 .review-grid {
@@ -1007,6 +1001,10 @@
     display: block;
 }
 
+#checklist-confirm-form .workflow-actions {
+    gap: 0.75rem;
+}
+
 .checklist-files__heading {
     color: var(--text-heading);
     font-size: 1.25rem;
@@ -1014,44 +1012,50 @@
     margin: 0 0 0.75rem;
 }
 
-.checklist-files {
-    border: 1px solid var(--border-default);
+.checklist-pending .document-check {
+    background: var(--surface-subtle);
     border-radius: 12px;
-    overflow: hidden;
+    padding: clamp(1rem, 3vw, 1.5rem);
 }
 
-.checklist-file {
-    align-items: center;
-    display: grid;
-    gap: 0.8rem;
-    grid-template-columns: auto auto 1fr auto;
-    padding: 0.9rem 1rem;
+.checklist-pending .document-type-card {
+    background: transparent;
+    border: 0;
+    margin: 0;
+    padding: 0;
+}
+
+.checklist-pending h3 {
+    overflow-wrap: anywhere;
+}
+
+.checklist-pending [role="status"]:empty {
+    margin: 0;
+}
+
+.checklist-pending .document-preview,
+.checklist-file .document-preview {
+    background: transparent;
+    border: 0;
+    margin: 0;
+}
+
+.checklist-pending .document-preview {
+    margin-block: 0.5rem;
+}
+
+.checklist-pending .document-preview>summary,
+.checklist-file .document-preview>summary {
+    color: var(--better-blue);
+    padding: 0.65rem 0;
+}
+
+.checklist-pending .document-preview__body {
+    background: white;
 }
 
 .checklist-file+.checklist-file {
     border-top: 1px solid var(--border-subtle);
-}
-
-.checklist-file__check {
-    align-items: center;
-    background: var(--success-surface);
-    border-radius: 50%;
-    color: var(--success-text);
-    display: flex;
-    font-size: 0.7rem;
-    height: 24px;
-    justify-content: center;
-    width: 24px;
-}
-
-.checklist-file__icon {
-    color: var(--danger-icon);
-    font-size: 1.35rem;
-}
-
-.checklist-file small {
-    color: var(--text-muted);
-    display: block;
 }
 
 .add-missing-toggle {
@@ -1678,14 +1682,6 @@
         grid-column: 2;
     }
 
-    .checklist-file {
-        grid-template-columns: auto auto 1fr;
-    }
-
-    .checklist-file .status-pill {
-        grid-column: 3;
-    }
-
     .organize-card__fields {
         grid-template-columns: 1fr;
     }
@@ -2186,11 +2182,6 @@
 
 .finder-invitation i {
     color: var(--better-blue);
-}
-
-.drop-zone .requirements-strip {
-    justify-content: center;
-    margin: 0;
 }
 
 .drop-zone label {

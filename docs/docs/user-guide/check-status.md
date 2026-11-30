@@ -13,7 +13,7 @@ description: Find out if the court accepted your papers, and save your court cop
 
 ## Steps
 
-1. On the filing home page, choose **View filings**. Or open **Menu**, then
+1. On the filing home page, choose **Check filing status**. Or open **Menu**, then
    **My filings**. This opens **My cases**.
 2. Find your case. Choose **See details and documents**.
 3. Read the status at the top.
