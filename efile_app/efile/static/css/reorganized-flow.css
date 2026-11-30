@@ -1,9 +1,3 @@
-.workflow-shell {
-    width: min(1120px, calc(100% - 2rem));
-    margin: 0 auto;
-    padding: 2rem 0 4rem;
-}
-
 .workflow-progress {
     margin: 0 0 2rem;
     overflow-x: auto;
@@ -128,24 +122,8 @@
     }
 }
 
-.workflow-card {
-    background: #fff;
-    border: 1px solid var(--border-default);
-    border-radius: 16px;
-    box-shadow: 0 12px 36px rgb(20 46 82 / 8%);
-    margin: 0 auto;
-    max-width: 900px;
-    padding: clamp(1.5rem, 4vw, 3rem);
-}
-
 .workflow-card--narrow {
     max-width: 760px;
-}
-
-.workflow-card h1 {
-    font-size: clamp(1.8rem, 4vw, 2.5rem);
-    letter-spacing: -0.025em;
-    margin-bottom: 0.8rem;
 }
 
 .workflow-lede {

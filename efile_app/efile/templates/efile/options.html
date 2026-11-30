@@ -25,8 +25,8 @@
     </head>
     <body class="filing-home d-flex flex-column min-vh-100">
         {% include "efile/components/profile_header.html" %}
-        <main class="container flex-grow-1">
-            <section class="options-page" aria-labelledby="options-title">
+        <main class="workflow-shell flex-grow-1">
+            <section class="workflow-card options-page" aria-labelledby="options-title">
                 <h1 id="options-title">{% translate "File with the court" %}</h1>
                 {% include "efile/components/cook_county_warning.html" %}
                 {% if config.jurisdiction.copyedit.landing_text %}

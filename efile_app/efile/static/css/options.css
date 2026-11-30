@@ -8,13 +8,11 @@
 }
 
 .options-page {
-    background: #fff;
-    border: 1px solid var(--border-default);
-    border-radius: 16px;
-    box-shadow: 0 12px 36px rgb(20 46 82 / 8%);
-    box-sizing: content-box;
-    max-width: 24rem;
-    padding: clamp(1.25rem, 3.75vw, 3rem);
+    align-content: start;
+    display: grid;
+    grid-template-columns: minmax(0, 24rem);
+    justify-content: center;
+    width: 100%;
 }
 
 .options-page .user-guide-link {
@@ -35,12 +33,6 @@
 
 .filing-home .public-footer-links {
     justify-content: flex-start;
-}
-
-.options-page>h1 {
-    font-size: clamp(1.8rem, 4vw, 2.5rem);
-    letter-spacing: -0.025em;
-    margin-bottom: 0.8rem;
 }
 
 .options-lede,
@@ -147,7 +139,6 @@
 @media (min-width: 360px) and (max-width: 575.98px) {
 
     .filing-home .header .container,
-    .filing-home main.container,
     .filing-home .public-footer-content {
         padding-inline: 1.25rem;
     }
