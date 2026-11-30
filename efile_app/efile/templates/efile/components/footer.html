@@ -1,9 +1,11 @@
 {% load static %}
 {% load i18n %}
 <link href="{% static 'css/components/footer.css' %}" rel="stylesheet" />
-{% include "efile/components/user_guide_link.html" %}
+{% if not guide_in_main %}
+    {% include "efile/components/user_guide_link.html" %}
+{% endif %}
 <footer>
-    <div class="container text-center">
+    <div class="container public-footer-content">
         <div class="mb-3">
             <a href="https://suffolklitlab.org/"
                target="_blank"

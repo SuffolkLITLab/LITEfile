@@ -23,9 +23,9 @@
         <link rel="stylesheet" href="{% static 'css/options.css' %}" />
         <link rel="stylesheet" href="{% static 'css/components/footer.css' %}" />
     </head>
-    <body class="d-flex flex-column min-vh-100">
+    <body class="filing-home d-flex flex-column min-vh-100">
         {% include "efile/components/profile_header.html" %}
-        <main class="options-shell flex-grow-1">
+        <main class="container flex-grow-1">
             <section class="options-page" aria-labelledby="options-title">
                 <h1 id="options-title">{% translate "File with the court" %}</h1>
                 {% include "efile/components/cook_county_warning.html" %}
@@ -109,9 +109,10 @@
                 {% if config.jurisdiction.copyedit.post_action_text %}
                     <div class="options-afterword">{{ config.jurisdiction.copyedit.post_action_text | md_to_html }}</div>
                 {% endif %}
+                {% include "efile/components/user_guide_link.html" %}
             </section>
         </main>
-        {% include "efile/components/footer.html" %}
+        {% include "efile/components/footer.html" with guide_in_main=True %}
         <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
     </body>
 </html>

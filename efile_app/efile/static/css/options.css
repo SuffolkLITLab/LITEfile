@@ -1,17 +1,34 @@
-.options-shell {
-    margin: 0 auto;
-    padding: 0 1rem 4rem;
-    width: min(100%, 1120px);
+body.filing-home {
+    background-color: white;
+}
+
+.filing-home .header {
+    margin-bottom: 0;
 }
 
 .options-page {
-    background: #fff;
-    border: 1px solid var(--border-default);
-    border-radius: 16px;
-    box-shadow: 0 12px 36px rgb(20 46 82 / 8%);
-    margin: 0 auto;
-    max-width: 900px;
-    padding: clamp(1.5rem, 4vw, 3rem);
+    max-width: 42rem;
+    padding-block: clamp(2rem, 5vw, 4rem);
+}
+
+.options-page .user-guide-link {
+    margin: 2rem 0 0;
+    padding: 0;
+    text-align: start;
+}
+
+.filing-home footer {
+    border-top: 1px solid var(--border-subtle);
+}
+
+.filing-home .public-footer-content,
+.filing-home .public-footer-credit,
+.filing-home .public-footer-links {
+    text-align: start;
+}
+
+.filing-home .public-footer-links {
+    justify-content: flex-start;
 }
 
 .options-page>h1 {
@@ -76,6 +93,8 @@
 }
 
 .filing-home-actions .btn {
+    align-content: center;
+    min-height: 2.75rem;
     width: 100%;
 }
 
@@ -120,8 +139,11 @@
     color: var(--text-muted);
 }
 
-@media (max-width: 576px) {
-    .options-shell {
-        padding: 0 0.75rem 2.5rem;
+@media (min-width: 360px) and (max-width: 575.98px) {
+
+    .filing-home .header .container,
+    .filing-home main.container,
+    .filing-home .public-footer-content {
+        padding-inline: 1.25rem;
     }
 }

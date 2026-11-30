@@ -6,6 +6,10 @@ footer {
     margin-top: auto;
 }
 
+.public-footer-content {
+    text-align: center;
+}
+
 .footer-suffolk-logo {
     display: inline-block;
     height: 44px;
