@@ -785,7 +785,8 @@ def test_identified_party_with_incomplete_name_can_confirm_and_prepare_fees(impo
     monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: [])
     page = client.get(reverse("parties", args=["illinois"]))
     assert party in [row["party"] for row in page.context["filing_for_candidates"]]
-    expected_label = surname or f"Name unavailable from court (party ID {party.external_party_id})"
+    expected_label = surname or "**Secured**"
+    assert party.roster_label == expected_label
     assert expected_label.encode() in page.content
     assert expected_label.encode() in client.get(url).content
 
