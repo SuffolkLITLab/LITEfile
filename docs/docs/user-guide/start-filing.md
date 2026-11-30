@@ -16,7 +16,7 @@ your phone or computer.
 
 After you sign in, choose what you want to do.
 
-<img src="/img/user-guide/filing-home.png" alt="Filing home with a Start a new filing button and links to drafts, submitted filings, and document guides." className="doc-screenshot" width="700" loading="lazy" />
+<img src="/img/user-guide/filing-home.png" alt="Filing home with a Start a new filing button and buttons to resume drafts, check filing status, and find documents." className="doc-screenshot" width="700" loading="lazy" />
 
 | Choice | Use it to... |
 | --- | --- |

@@ -13,7 +13,6 @@
     {% if document_choices_url %}
         {% include "efile/components/document_type_picker.html" %}
     {% endif %}
-    <p>{% translate "The court will get this PDF. Download it and check every page before you continue." %}</p>
     {% if not document.preparation %}
         <p>{% translate "Not ready. Remove this file and upload it again." %}</p>
     {% endif %}

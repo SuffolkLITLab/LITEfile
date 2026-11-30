@@ -6,6 +6,7 @@ resuming actually opens, and what "throw this away" does to the rest.
 """
 
 import pytest
+from bs4 import BeautifulSoup
 from django.urls import reverse
 
 from efile.models import FilingDocument, FilingDraft, FilingPlan
@@ -128,8 +129,9 @@ def test_the_options_page_sends_a_filer_with_several_drafts_to_the_list(client, 
     response = client.get(reverse("efile_options", kwargs={"jurisdiction": "illinois"}))
 
     assert response.context["draft_count"] == 2
-    content = response.content.decode()
-    assert f'<a href="{DRAFTS_URL}">Choose a draft (2)</a>' in content
+    page = BeautifulSoup(response.content, "html.parser")
+    link = page.select_one(f'main a[href="{DRAFTS_URL}"]')
+    assert link is not None and link.get_text(strip=True) == "Choose a draft (2)"
 
 
 @pytest.mark.django_db

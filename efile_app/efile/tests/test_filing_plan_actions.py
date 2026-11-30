@@ -10,6 +10,7 @@ import json
 from unittest.mock import Mock, patch
 
 import pytest
+from bs4 import BeautifulSoup
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
@@ -593,8 +594,8 @@ def test_the_options_page_offers_a_plan_i_already_started(client, signed_in):
     assert "My filing plans" in page
     assert plan.title in page
     assert reverse("start_filing_from_plan", kwargs={"jurisdiction": "illinois", "plan_id": plan.pk}) in page
-    assert '<details class="filing-home-plans">' in page
-    assert "<summary>My filing plans (1)</summary>" in page
+    disclosure = BeautifulSoup(page, "html.parser").select_one("details:not([open]) > summary")
+    assert disclosure is not None and disclosure.get_text(strip=True) == "My filing plans (1)"
 
 
 # --- Linking a plan to a court case -----------------------------------------

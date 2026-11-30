@@ -47,19 +47,20 @@
                         {% if has_case_data or draft_count %}
                             <div>
                                 {% if draft_count > 1 %}
-                                    <a href="{{ drafts_url }}">{% blocktranslate with count=draft_count %}Choose a draft ({{ count }}){% endblocktranslate %}</a>
+                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% blocktranslate with count=draft_count %}Choose a draft ({{ count }}){% endblocktranslate %}</a>
                                 {% elif resume_url %}
-                                    <a href="{{ resume_url }}">{% translate "Continue a draft" %}</a>
-                                    <a href="{{ drafts_url }}">{% translate "See all my drafts" %}</a>
+                                    <a href="{{ resume_url }}" class="btn btn-outline-secondary">{% translate "Continue a draft" %}</a>
+                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% translate "See all my drafts" %}</a>
                                 {% else %}
-                                    <a href="{{ drafts_url }}">{% translate "See all my drafts" %}</a>
+                                    <a href="{{ drafts_url }}" class="btn btn-outline-secondary">{% translate "See all my drafts" %}</a>
                                 {% endif %}
                             </div>
                         {% endif %}
-                        <a href="{% url 'filing_statuses' jurisdiction %}">{% translate "Check filing status" %}</a>
+                        <a href="{% url 'filing_statuses' jurisdiction %}"
+                           class="btn btn-outline-secondary">{% translate "Check filing status" %}</a>
                         {% if plans %}
                             <details class="filing-home-plans">
-                                <summary>{% blocktranslate with count=plan_count %}My filing plans ({{ count }}){% endblocktranslate %}</summary>
+                                <summary class="btn btn-outline-secondary dropdown-toggle">{% blocktranslate with count=plan_count %}My filing plans ({{ count }}){% endblocktranslate %}</summary>
                                 <ul class="options-plan-list">
                                     {% for entry in plans %}
                                         <li>
@@ -86,7 +87,8 @@
                                         </li>
                                     {% endfor %}
                                 </ul>
-                                <a href="{% url 'filing_plans' jurisdiction %}">
+                                <a href="{% url 'filing_plans' jurisdiction %}"
+                                   class="btn btn-outline-secondary">
                                     {% if plan_count > plans|length %}
                                         {% blocktranslate %}See all {{ plan_count }} filing plans{% endblocktranslate %}
                                     {% else %}
@@ -98,11 +100,13 @@
                     {% else %}
                         <div>
                             <a href="{% url 'efile_login' jurisdiction %}" class="btn btn-primary">{% translate "Sign in" %}</a>
-                            <a href="{% url 'efile_register' jurisdiction %}">{% translate "Create an account" %}</a>
+                            <a href="{% url 'efile_register' jurisdiction %}"
+                               class="btn btn-outline-secondary">{% translate "Create an account" %}</a>
                         </div>
                     {% endif %}
                     {% if has_document_finder %}
-                        <a href="{% url 'find_documents' jurisdiction %}">{% translate "Find the documents you need" %}</a>
+                        <a href="{% url 'find_documents' jurisdiction %}"
+                           class="btn btn-outline-secondary">{% translate "Find the documents you need" %}</a>
                     {% endif %}
                 </div>
                 {% if config.jurisdiction.copyedit.post_action_text %}
