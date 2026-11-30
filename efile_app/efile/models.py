@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models, transaction
 from django.utils import timezone
+from django.utils.translation import gettext
 
 from efile.db_expressions import CourtCode
 from efile.party_sides import PARTY_SIDE_CHOICES
@@ -793,6 +794,13 @@ class FilingParty(models.Model):
     @property
     def on_case_roster(self) -> bool:
         return self.source in self.CASE_ROSTER_SOURCES
+
+    @property
+    def roster_label(self):
+        name = self.organization_name or " ".join(
+            part for part in (self.first_name, self.middle_name, self.last_name, self.suffix) if part
+        )
+        return name or (gettext("Name unavailable from court") if self.source == "court" else "")
 
     def __str__(self):
         display_name = " ".join(part for part in [self.first_name, self.middle_name, self.last_name] if part)

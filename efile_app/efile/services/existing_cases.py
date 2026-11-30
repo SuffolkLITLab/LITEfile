@@ -236,8 +236,6 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
             problems.append(f"Party {index + 1} has no court party ID.")
         if role not in types:
             problems.append(f"Party {index + 1} has an unrecognized court role ({role or 'missing'}).")
-        if not (values["organization_name"] or (values["first_name"] and values["last_name"])):
-            problems.append(f"Party {index + 1} has an incomplete court name.")
         attorney_ids = associations.get(party_id, [])
         parties.append(
             {

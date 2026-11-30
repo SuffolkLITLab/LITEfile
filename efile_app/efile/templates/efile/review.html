@@ -160,7 +160,7 @@
                     </address>
                     {% if existing_court_case %}
                         {% if filer_court_party %}
-                            <p>{% blocktranslate with name=filer_court_party %}Your account is linked to {{ name }}.{% endblocktranslate %}</p>
+                            <p>{% blocktranslate with name=filer_court_party.roster_label %}Your account is linked to {{ name }}.{% endblocktranslate %}</p>
                         {% endif %}
                         {% if filing_for %}
                             <p class="review-filing-for">{% blocktranslate with names=filing_for|join:", " %}This filing is on behalf of {{ names }}.{% endblocktranslate %}</p>
@@ -205,13 +205,7 @@
                 {% include "efile/partials/correction_section_issues.html" with section="parties" %}
                 {% for party in parties %}
                     <div class="review-party">
-                        <strong>
-                            {% if party.organization_name %}
-                                {{ party.organization_name }}
-                            {% else %}
-                                {{ party.first_name }} {{ party.middle_name }} {{ party.last_name }}
-                            {% endif %}{% if party.id in extracted_markers.party_ids %} *{% endif %}
-                        </strong>
+                        <strong>{{ party.roster_label }}{% if party.id in extracted_markers.party_ids %} *{% endif %}</strong>
                         <small>{{ party.party_type_name|default:party.party_type }}</small>
                     </div>
                 {% empty %}

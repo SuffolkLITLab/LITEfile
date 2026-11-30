@@ -754,3 +754,63 @@ def test_claiming_a_court_party_hides_only_the_account_roster_row(imported, clie
     assert party.is_self and party.is_filing_party
     filer.refresh_from_db()
     assert filer.email == "contact@example.com"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("surname", ["", "Restricted"])
+def test_identified_party_with_incomplete_name_can_confirm_and_prepare_fees(imported, client, monkeypatch, surname):
+    from efile.services.efsp_payload import prepare_efile_payload
+    from efile.tests.helpers import reviewed_document
+
+    raw = json.loads((FIXTURES / "2025SC5-raw.json").read_text())
+    participant = next(
+        item["value"]
+        for item in _augmentation(raw)["caseParticipant"]
+        if item["value"]["caseParticipantRoleCode"]["value"] != "ATTY"
+    )
+    entity = participant["entityRepresentation"]["value"]
+    entity["personName"] = {"personSurName": {"value": surname}} if surname else {}
+    snapshot = _normalize(raw, imported.existing_case_snapshot)
+    snapshot["source_environment"] = settings.EFSP_URL
+    assert snapshot["status"] == "loaded"
+    imported.existing_case_snapshot["status"] = "partial"
+    imported.save()
+    monkeypatch.setattr("efile.services.existing_cases.fetch_case", lambda *args: snapshot)
+    url = reverse("case_confirmation", args=["illinois"])
+    assert client.post(url, {"confirmed": "yes"}).status_code == 302
+    imported.refresh_from_db()
+    assert import_ready(imported)
+    party = imported.parties.get(external_party_id=entity_id(entity))
+    assert party_is_complete(party)
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: [])
+    page = client.get(reverse("parties", args=["illinois"]))
+    assert party in [row["party"] for row in page.context["filing_for_candidates"]]
+    assert (surname or "Name unavailable from court").encode() in page.content
+
+    monkeypatch.setattr("efile.views.parties.get_case_questions", lambda draft: [])
+    response = client.post(reverse("parties", args=["illinois"]), {"filing_for": party.pk, "return_to": "review"})
+    assert response.status_code == 302 and "/review/" in response.url
+    party.refresh_from_db()
+    assert party.is_filing_party
+
+    payload = payload_for(imported)
+    reviewed_document(
+        draft=imported,
+        role="lead",
+        name="motion.pdf",
+        s3_key="test/motion.pdf",
+        filing_type_code="motion",
+        document_type_code="public",
+        filing_component_code="lead",
+    )
+    monkeypatch.setattr(
+        "efile.services.efsp_payload.S3UploadHandler.get_public_url",
+        lambda *args, **kwargs: "https://example.com/motion.pdf",
+    )
+    monkeypatch.setattr("efile.services.efsp_payload._EfspLookups.get", lambda *args: [])
+    prepared = prepare_efile_payload(payload, imported.jurisdiction, imported.court_code, draft=imported)
+    selected = prepared["users"][0]
+    assert selected["tyler_id"] == party.external_party_id
+    assert selected["party_type"] == party.party_type
+    assert selected["is_new"] is False
+    assert selected["name"] == {"first": "", "middle": "", "last": surname, "suffix": ""}

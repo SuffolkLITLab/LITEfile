@@ -115,7 +115,9 @@ def _render(request, jurisdiction, draft, import_error, availability_message, st
         "filing_draft": draft_snapshot(draft),
         "case": draft,
         "import_error": import_error,
-        "court_parties": [FilingParty(**party) for party in draft.existing_case_snapshot.get("parties", [])],
+        "court_parties": [
+            FilingParty(source="court", **party) for party in draft.existing_case_snapshot.get("parties", [])
+        ],
         "availability_message": availability_message,
         "return_to": return_target(request),
     }

@@ -151,11 +151,7 @@
                                    value="{{ candidate.party.pk }}"
                                    {% if candidate.selected %}checked{% endif %} />
                             <span>
-                                {% if candidate.party.organization_name %}
-                                    {{ candidate.party.organization_name }}
-                                {% else %}
-                                    {{ candidate.party.first_name }} {{ candidate.party.last_name }}
-                                {% endif %}
+                                {{ candidate.party.roster_label }}
                                 {% if candidate.party.party_type_name %}— {{ candidate.party.party_type_name }}{% endif %}
                             </span>
                         </label>
@@ -235,13 +231,7 @@
                 <article class="party-row">
                     <span class="party-avatar party-avatar--small"><i class="fa-solid fa-user" aria-hidden="true"></i></span>
                     <span>
-                        <strong>
-                            {% if item.party.organization_name %}
-                                {{ item.party.organization_name }}
-                            {% else %}
-                                {{ item.name }}
-                            {% endif %}
-                        </strong>
+                        <strong>{{ item.party.roster_label }}</strong>
                         <small>
                             {% if item.party.role == "filer" and not item.party.party_type %}
                                 {% if existing_court_case %}

@@ -142,7 +142,7 @@ def case_review(request, jurisdiction):
         # Who the filing is on behalf of, when that is not the filer. Worth
         # saying out loud on the last screen before submission: a filing sent
         # under the wrong party's name is not something the filer can undo.
-        "filing_for": [party_display_name(party) for party in other_parties if party.is_filing_party],
+        "filing_for": [party.roster_label for party in other_parties if party.is_filing_party],
         # Only shown when it was actually asked for. A filer who is a party in
         # their own case is reached at their account address, and saying so
         # here would be one more line of screen for nothing.

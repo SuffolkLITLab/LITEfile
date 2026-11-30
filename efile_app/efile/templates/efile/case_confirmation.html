@@ -67,7 +67,7 @@
         {% if court_parties %}
             <h2>{% translate "Already on the court case" %}</h2>
             <ul>
-                {% for party in court_parties %}<li>{{ party }} — {{ party.party_type_name }}</li>{% endfor %}
+                {% for party in court_parties %}<li>{{ party.roster_label }} — {{ party.party_type_name }}</li>{% endfor %}
             </ul>
         {% endif %}
         {% if availability_message %}<div class="alert alert-warning" role="alert">{{ availability_message }}</div>{% endif %}
