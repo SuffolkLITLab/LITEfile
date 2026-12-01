@@ -922,6 +922,7 @@ def test_party_details_removes_the_party_and_keeps_the_review_detour(client, peo
 def test_people_back_link_does_not_skip_complete_contact_details(client, people_draft):
     from bs4 import BeautifulSoup
 
+    reviewed_document(draft=people_draft, role=FilingDocument.Role.LEAD, name="Petition.pdf")
     FilingParty.objects.create(
         draft=people_draft,
         role="filer",
@@ -945,3 +946,6 @@ def test_people_back_link_does_not_skip_complete_contact_details(client, people_
     soup = BeautifulSoup(response.content, "html.parser")
     back = next(a for a in soup.select(".workflow-actions a") if a.get_text(strip=True) == "Back")
     assert reverse("organize_documents", kwargs={"jurisdiction": "illinois"}) in back["href"]
+    organize = client.get(back["href"])
+    assert organize.status_code == 200
+    assert BeautifulSoup(organize.content, "html.parser").select_one("#organize-documents-form")
