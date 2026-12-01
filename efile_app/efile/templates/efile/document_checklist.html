@@ -190,15 +190,12 @@
                 {% endfor %}
             </ul>
         {% endif %}
-        <button class="add-missing-toggle"
-                type="button"
-                data-bs-toggle="collapse"
-                data-bs-target="#missing-document-state"
-                aria-expanded="false">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i> {% translate "Add a missing document" %}
-        </button>
-        <div class="collapse missing-document-state" id="missing-document-state">
-            <form id="checklist-upload-form" enctype="multipart/form-data">
+        <details id="missing-document-state">
+            <summary class="add-missing-toggle"><i class="fa-solid fa-plus" aria-hidden="true"></i> {% translate "Add a missing document" %}</summary>
+            <form id="checklist-upload-form"
+                  class="missing-document-state"
+                  enctype="multipart/form-data">
+                <p>{% translate "Add your files here, or close this section to discard the selection and continue." %}</p>
                 {% csrf_token %}
                 <input type="hidden" name="action" value="upload" />
                 <label for="checklist-documents" class="form-label">
@@ -228,7 +225,7 @@
                      hidden></div>
                 <button class="btn btn-outline-primary mt-3" type="submit">{% translate "Add documents" %}</button>
             </form>
-        </div>
+        </details>
         <form method="post" id="checklist-confirm-form">
             {% csrf_token %}
             <input type="hidden" name="return_to" value="{{ return_to }}" />

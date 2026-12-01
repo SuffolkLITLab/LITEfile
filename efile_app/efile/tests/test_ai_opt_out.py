@@ -168,7 +168,7 @@ def test_uploading_saves_the_choice_before_analysis_is_queued(client, opted_out_
 
     opted_out_draft.refresh_from_db()
     assert response.status_code == 200
-    assert opted_out_draft.ai_assistance_opted_out is True
+    assert opted_out_draft.ai_assistance_opted_out is (not deferred)
     if deferred:
         assert not DocumentExtraction.objects.filter(document__draft=opted_out_draft).exists()
         assert client.post(upload_url(), {"action": "confirm_analysis", "ai_opt_out": "yes"}).json()["reanalyzing"]

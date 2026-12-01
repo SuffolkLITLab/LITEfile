@@ -343,6 +343,20 @@ async function main() {
             await checks.first().waitFor();
         };
         const proceed = page.locator("#checklist-confirm-form button[type=submit]");
+        await page.goto(checklist);
+        const toggle = page.locator(".add-missing-toggle");
+        await toggle.click();
+        const files = page.locator("#checklist-documents");
+        await files.evaluate(el => {
+            el.dataset.maxFileBytes = "1";
+        });
+        await files.setInputFiles(config.wrongFile);
+        await page.locator("#checklist-upload-form button[type=submit]").click();
+        await page.locator("#checklist-upload-error:visible").waitFor();
+        assert.equal(await proceed.isDisabled(), true);
+        await toggle.click();
+        await page.waitForFunction(() => !document.querySelector("#checklist-confirm-form button[type=submit]").disabled);
+        assert.equal(await files.evaluate(el => el.files.length), 0);
         visited.length = 0;
         await addMissing(config.wrongFile);
         assert.ok(page.url().endsWith("#document-checks"), page.url());
@@ -369,6 +383,15 @@ async function main() {
         await screenshot("browser-failure-4.png");
         throw error;
     }
+    await page.goto(config.baseUrl + config.peopleUrl);
+    const back = page.locator(".workflow-actions").getByRole("link", {
+        name: "Back",
+        exact: true
+    });
+    await back.click();
+    await page.waitForURL(/your-information/);
+    await back.click();
+    await page.locator("#organize-documents-form").waitFor();
     assert.deepEqual(errors, []);
     console.log("Fees browser validation passed.");
     await browser.close();

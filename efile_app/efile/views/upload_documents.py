@@ -200,13 +200,15 @@ def upload_documents(request, jurisdiction):
             return JsonResponse(
                 {"success": False, "error": "Choose at least one PDF or Word document to upload."}, status=400
             )
-        # Saved before the upload, because uploading the lead queues the
-        # analysis that this choice decides the shape of.
-        opted_out = _opted_out(request)
-        _apply_remembered_choice(request, opted_out)
-        if draft.ai_assistance_opted_out != opted_out:
-            draft.ai_assistance_opted_out = opted_out
-            draft.save(update_fields=["ai_assistance_opted_out", "updated_at"])
+        defer_extraction = request.POST.get("defer_extraction") == "yes"
+        # A deferred transfer only prepares files. Its possibly stale form
+        # must never overwrite a newer filing or account preference.
+        if not defer_extraction:
+            opted_out = _opted_out(request)
+            _apply_remembered_choice(request, opted_out)
+            if draft.ai_assistance_opted_out != opted_out:
+                draft.ai_assistance_opted_out = opted_out
+                draft.save(update_fields=["ai_assistance_opted_out", "updated_at"])
         try:
             if settings.DOCUMENT_PREPARATION_ASYNC:
                 job = enqueue_preparation(
@@ -214,7 +216,7 @@ def upload_documents(request, jurisdiction):
                     uploaded_files,
                     request.POST.get("upload_request_token"),
                     request.POST.get("replace_document_id"),
-                    defer_extraction=request.POST.get("defer_extraction") == "yes",
+                    defer_extraction=defer_extraction,
                 )
                 return JsonResponse(
                     {
@@ -234,7 +236,7 @@ def upload_documents(request, jurisdiction):
                 uploaded_files,
                 jurisdiction,
                 replace_document_id=request.POST.get("replace_document_id"),
-                defer_extraction=request.POST.get("defer_extraction") == "yes",
+                defer_extraction=defer_extraction,
             )
         except DocumentWorkersUnavailable as error:
             return JsonResponse(

@@ -205,7 +205,7 @@ def test_checklist_previews_each_file_without_repeating_upload_rules(client, dra
     ):
         response = client.get(url)
     page = BeautifulSoup(response.content, "html.parser")
-    assert "Information about private identity information in documents" not in page.get_text()
+    assert "Private information and court rules for documents" not in page.get_text()
     for section, document in [("#document-checks", added), (".checklist-files", draft.documents.get(role="lead"))]:
         preview = page.select_one(f"{section} details[data-pdf-preview]")
         assert preview is not None and not preview.has_attr("open")

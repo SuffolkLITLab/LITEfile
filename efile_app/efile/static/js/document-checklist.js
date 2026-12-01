@@ -27,20 +27,18 @@
     const confirm = document.querySelector('#checklist-confirm-form button[type="submit"]');
     const needsChecks = confirm.disabled;
     const disclosure = document.getElementById("missing-document-state");
-    let addingDocuments = false;
     let uploading = false;
     const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
 
     function updateContinue() {
-        confirm.disabled = needsChecks || addingDocuments || uploading || inputs.some(input => input.files.length > 0);
+        confirm.disabled = needsChecks || disclosure.open || uploading || inputs.some(input => input.files.length > 0);
     }
     inputs.forEach(input => input.addEventListener("change", updateContinue));
-    disclosure.addEventListener("show.bs.collapse", () => {
-        addingDocuments = true;
-        updateContinue();
-    });
-    disclosure.addEventListener("hidden.bs.collapse", () => {
-        addingDocuments = false;
+    disclosure.addEventListener("toggle", () => {
+        if (!disclosure.open) {
+            form.reset();
+            errorBox.hidden = true;
+        }
         updateContinue();
     });
 

@@ -129,6 +129,7 @@ def test_fees_screen_flows_in_browser(live_server, client, django_user_model, tm
                 "paymentUrl": f"{payment}?draft={first.pk}",
                 "secondPaymentUrl": f"{payment}?draft={second.pk}",
                 "previewUrl": reverse("preview_documents", kwargs={"jurisdiction": "illinois"}) + f"?draft={first.pk}",
+                "peopleUrl": reverse("parties", kwargs={"jurisdiction": "illinois"}) + f"?draft={first.pk}",
                 "uploadUrl": reverse("upload_documents", kwargs={"jurisdiction": "illinois"}) + f"?draft={first.pk}",
                 "checklistUrl": reverse("document_checklist", kwargs={"jurisdiction": "illinois"})
                 + f"?draft={third.pk}",
