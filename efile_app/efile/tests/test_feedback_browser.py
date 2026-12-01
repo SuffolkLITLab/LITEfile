@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 from unittest.mock import patch
 
@@ -19,6 +20,9 @@ from efile.views.feedback import new_feedback_form
 @pytest.mark.integration
 @pytest.mark.django_db(transaction=True)
 def test_inline_feedback_browser(live_server, client, django_user_model, tmp_path):
+    if not shutil.which("node") or not (settings.BASE_DIR / "node_modules/@playwright/test").exists():
+        pytest.skip("Install the browser test dependencies to run the feedback browser check.")
+
     user = django_user_model.objects.create_user(username="inline-feedback-browser", tyler_jurisdiction="illinois")
     draft = FilingDraft.objects.create(
         user=user,
