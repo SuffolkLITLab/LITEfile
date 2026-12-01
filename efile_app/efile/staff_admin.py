@@ -68,6 +68,8 @@ class ReportForm(forms.Form):
             ("party_role", "Filer party role code"),
             ("payment_account_type", "Payment account type code"),
             ("ai_assistance", "AI preference"),
+            ("ai_field", "AI suggestion field"),
+            ("ai_review_state", "Latest AI confirmation changes"),
             ("document_role", "Document role"),
             ("filer_side", "Side of the case"),
             ("filing_for", "Filing for"),

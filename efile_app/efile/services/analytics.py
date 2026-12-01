@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from efile.models import FilingDraft, FilingMetadataEvent, UsageContributor, UsageCounter, UsageEvent, UsageMatter
 from efile.party_sides import PartySide, side_for_party_type_name
+from efile.services.ai_review_analytics import AI_FIELDS, AI_REVIEW_STATES, review_state
 from efile.services.document_checklists import _find_match
 from efile.utils.config_loader import config_loader
 from efile.workflow import ExistingCase
@@ -37,6 +38,8 @@ METRICS = frozenset(
         "guided_forms_transmitted",
         "document_filing_transmitted",
         "ai_opted_out",
+        "ai_field_reviewed",
+        "ai_field_changed",
     }
 )
 DIMENSIONS = frozenset(
@@ -47,6 +50,8 @@ DIMENSIONS = frozenset(
         "party_role",
         "payment_account_type",
         "ai_assistance",
+        "ai_field",
+        "ai_review_state",
         "document_role",
         "filer_side",
         "filing_for",
@@ -153,6 +158,7 @@ def snapshot(draft, *, document=None):
         "party_role": code_value(filing_party.party_type if filing_party else ""),
         "payment_account_type": code_value(draft.selected_payment_account_type),
         "ai_assistance": "opted_out" if draft.ai_assistance_opted_out else "enabled",
+        "ai_review_state": review_state(draft),
         "filer_side": side if side in PartySide else "unknown",
         "filing_for": ("self" if filer.party_type else "someone_else") if filer else "unknown",
         "zip_code": zip_code[:5] if re.fullmatch(r"[0-9]{5}(?:-[0-9]{4})?", zip_code) else "unknown",
@@ -259,6 +265,8 @@ def _validated(dimensions, jurisdiction, *, at_rollup=False):
         "fee_waiver": {"submitted", "not_submitted", "unknown"},
         "rejection_reason": REJECTION_REASONS,
         "ai_assistance": {"enabled", "opted_out"},
+        "ai_field": AI_FIELDS,
+        "ai_review_state": AI_REVIEW_STATES,
         "document_role": {"lead", "supporting", "unknown"},
     }
     configured = {
