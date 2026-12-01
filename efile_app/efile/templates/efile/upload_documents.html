@@ -90,7 +90,6 @@
                     <label for="documents-input"><strong>{% translate "Choose PDF or Word files or drag them here" %}</strong></label>
                     <span class="drop-zone__requirements" id="upload-requirements">{% blocktranslate %}PDF, DOC or DOCX · {{ max_file_size_mb }} MB per file, {{ max_batch_mb }} MB at a time. Text must be readable.{% endblocktranslate %}</span>
                     <span class="drop-zone__preparation" id="upload-preparation">
-                        {% translate "Choosing or dropping files starts the upload. If you select several files for your first upload, choose the main document first." %}
                         {% if flatten_pdf_forms %}
                             {% ui_text "upload_documents.preparation_help" %}
                         {% else %}
@@ -159,26 +158,12 @@
             <button id="retry-ai-choice" type="button" class="btn btn-outline-secondary">{% translate "Try again" %}</button>
         </div>
         <fieldset {% if preparation_job %}disabled{% endif %}>
-            <div class="upload-submit">
-                <div class="ai-choice">
-                    <div class="form-check">
-                        <input class="form-check-input"
-                               type="checkbox"
-                               name="ai_opt_out"
-                               value="yes"
-                               id="ai-opt-out"
-                               data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
-                               {% if ai_opted_out %}checked{% endif %} />
-                        <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
-                    </div>
-                    <button class="ai-explainer"
-                            type="button"
-                            id="ai-explainer"
-                            aria-label="{% translate "How do we use AI? Read our explanation." %}">
-                        {% translate "Learn more about how we use AI." %}
-                    </button>
-                </div>
-            </div>
+            <button class="ai-explainer"
+                    type="button"
+                    id="ai-explainer"
+                    aria-label="{% translate "How do we use AI? Read our explanation." %}">
+                {% translate "Learn more about how we use AI." %}
+            </button>
             {% comment %}
             Account preferences are optional secondary controls. Merely opening
             this disclosure does not change the saved preference.
@@ -218,7 +203,7 @@
                 </p>
             {% endif %}
         </fieldset>
-        <div class="workflow-actions">
+        <div class="workflow-actions upload-navigation">
             {% comment %}
             Back follows the way this filing started: the start menu or a plan
             never showed "What are you trying to do?", so it is not where Back
@@ -234,12 +219,24 @@
             {% else %}
                 <a class="btn btn-outline-secondary" href="{{ workflow_previous_url }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
             {% endif %}
-            {% if awaiting_confirmation and not preparation_job %}
-                <p class="form-help" role="status">{% translate "Your files are uploaded. Choose whether to use AI, then check your main document." %}</p>
-                <button type="button" class="btn btn-primary" id="continue-to-analysis">{% translate "Check my document" %}</button>
-            {% else %}
-                <a class="btn btn-primary {% if not has_lead_document or extraction_wait_seconds %}disabled{% endif %}" id="continue-to-analysis" data-continue-url="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}" {% if not has_lead_document or extraction_wait_seconds %}aria-disabled="true" tabindex="-1"{% else %}href="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}"{% endif %}>{% translate "Confirm information" %} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
-            {% endif %}
+            <fieldset class="upload-confirm-actions"
+                      {% if preparation_job %}disabled{% endif %}>
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           name="ai_opt_out"
+                           value="yes"
+                           id="ai-opt-out"
+                           data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
+                           {% if ai_opted_out %}checked{% endif %} />
+                    <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
+                </div>
+                {% if awaiting_confirmation and not preparation_job %}
+                    <button type="button" class="btn btn-primary" id="continue-to-analysis">{% translate "Confirm information" %}</button>
+                {% else %}
+                    <a class="btn btn-primary {% if not has_lead_document or extraction_wait_seconds %}disabled{% endif %}" id="continue-to-analysis" data-continue-url="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}" {% if not has_lead_document or extraction_wait_seconds %}aria-disabled="true" tabindex="-1"{% else %}href="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}"{% endif %}>{% translate "Confirm information" %} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+                {% endif %}
+            </fieldset>
         </div>
     </section>
     <dialog id="main-document-dialog"

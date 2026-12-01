@@ -133,7 +133,7 @@ async function main() {
             await page.reload();
             assert.equal(await choice.isChecked(), checked);
             assert.equal(await page.getByRole("button", {
-                name: "Check my document"
+                name: "Confirm information"
             }).isVisible(), true);
         }
         await screenshot("01-confirm-analysis.png");
