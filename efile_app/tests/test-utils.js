@@ -109,7 +109,10 @@ async function loginViaLoginPage(page, config = getTestConfig()) {
 async function continueFromUpload(page, timeout = 300000) {
     if (await page.locator('#document-upload-form').getAttribute('data-awaiting-confirmation') === 'true') {
         await page.locator('#continue-to-analysis').click();
-        await expect(page.locator('#document-upload-form')).toHaveAttribute('data-awaiting-confirmation', 'false');
+        await page.waitForURL(/\/extraction-review\//, {
+            timeout
+        });
+        return;
     }
     await expect(page.locator('.status-pill--analyzing')).toHaveCount(0, {
         timeout

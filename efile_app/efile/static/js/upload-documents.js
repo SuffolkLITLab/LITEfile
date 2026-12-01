@@ -310,7 +310,14 @@
             // The document on file was already read the other way, so the page
             // is showing answers that no longer apply. Reload into the fresh
             // analysis instead of leaving them there.
-            if (result.reanalyzing || action === "confirm_analysis") {
+            if (action === "confirm_analysis") {
+                const next = new URL(window.location.href);
+                next.searchParams.set("draft", new URL(aiOptOut.dataset.preferenceUrl, next).searchParams.get("draft"));
+                next.searchParams.set("continue_after_check", "1");
+                window.location.replace(next.href);
+                return;
+            }
+            if (result.reanalyzing) {
                 window.location.reload();
                 return;
             }
@@ -609,10 +616,41 @@
     let pollAttempt = 0;
     let previousStatus = null;
 
+    function openConfirmedDraftIfReady() {
+        const current = new URL(window.location.href);
+        if (!current.searchParams.has("continue_after_check") || !analysisReady || savingChoice || uploading ||
+            !continueButton.dataset.continueUrl) return false;
+        const next = new URL(continueButton.dataset.continueUrl, current);
+        next.searchParams.set("draft", current.searchParams.get("draft"));
+        window.location.replace(next.href);
+        return true;
+    }
+
     function showPendingAnalysis(result) {
         if (result.wait_seconds === 0) endWait();
         const detail = result.delay_message || (waitOver ? manualEntryMessage : initialAnalysisDetail);
         if (detail !== analysisDetail) showAnalysisStatus(analysisTitle, detail);
+    }
+
+    function showCompletedAnalysis(result) {
+        let readyTitle = "Document analysis is ready";
+        if (result.ai_opted_out) readyTitle = "We finished checking your document";
+        // Nothing is reviewed on this page: the details are on the next
+        // one, so say where the checking actually happens.
+        const nextPageNudge = "Review the information carefully on the next page.";
+        showAnalysisStatus(
+            result.status === "failed" ? "Your document is ready for manual review" : readyTitle,
+            result.total_pages > result.pages_analyzed ?
+            `We read the first ${result.pages_analyzed} of ${result.total_pages} pages. ${nextPageNudge}` :
+            nextPageNudge
+        );
+        updateContinue();
+        if (!uploading && processingPhase() === "reading") setProcessingPhase("ready");
+        const analyzingPill = document.querySelector(".status-pill--analyzing");
+        if (analyzingPill) {
+            analyzingPill.classList.replace("status-pill--analyzing", "status-pill--ready");
+            analyzingPill.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Ready';
+        }
     }
 
     async function pollExtraction() {
@@ -630,25 +668,9 @@
                 return;
             }
 
-            let readyTitle = "Document analysis is ready";
-            if (result.ai_opted_out) readyTitle = "We finished checking your document";
-            // Nothing is reviewed on this page: the details are on the next
-            // one, so say where the checking actually happens.
-            const nextPageNudge = "Review the information carefully on the next page.";
             analysisReady = true;
-            showAnalysisStatus(
-                result.status === "failed" ? "Your document is ready for manual review" : readyTitle,
-                result.total_pages > result.pages_analyzed ?
-                `We read the first ${result.pages_analyzed} of ${result.total_pages} pages. ${nextPageNudge}` :
-                nextPageNudge
-            );
-            updateContinue();
-            if (!uploading && processingPhase() === "reading") setProcessingPhase("ready");
-            const analyzingPill = document.querySelector(".status-pill--analyzing");
-            if (analyzingPill) {
-                analyzingPill.classList.replace("status-pill--analyzing", "status-pill--ready");
-                analyzingPill.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Ready';
-            }
+            if (openConfirmedDraftIfReady()) return;
+            showCompletedAnalysis(result);
         } catch (error) {
             showAnalysisStatus(analysisTitle, error.message);
             if (error.kind !== "uncertain") return;
@@ -680,6 +702,7 @@
             });
         }
     }
+    if (openConfirmedDraftIfReady()) return;
     reopenProcessing();
 
     pollExtraction();

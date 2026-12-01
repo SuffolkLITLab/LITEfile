@@ -142,7 +142,7 @@ def test_upload_page_offers_the_choice_and_says_what_still_happens(client, opted
     page = response.content.decode()
     assert response.status_code == 200
     assert 'name="ai_opt_out"' in page
-    assert "How do we use AI?" in page
+    assert "How we use AI" in page
     assert "never used to train AI" in page
     # The saved choice comes back checked, with the keyword warning showing.
     assert 'id="ai-opt-out"' in page
