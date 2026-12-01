@@ -163,7 +163,9 @@ def upload_documents(request, jurisdiction):
             if document is None:
                 return JsonResponse({"success": False, "error": "Document not found."}, status=404)
             removed_lead = document.role == FilingDocument.Role.LEAD
-            had_analysis = removed_lead and extraction_for_document(document) is not None
+            had_analysis = removed_lead and (
+                extraction_for_document(document) is not None or bool(draft.extracted_guesses)
+            )
             storage_keys = document_storage_keys(document)
             promote_document = None
             other_documents = FilingDocument.objects.filter(draft=draft).exclude(pk=document.pk)
