@@ -75,13 +75,13 @@ def _editable(draft):
         raise PreparationError("This filing is no longer available to edit.")
 
 
-def enqueue_preparation(draft, files, request_token, replacement_id=None):
+def enqueue_preparation(draft, files, request_token, replacement_id=None, *, defer_extraction=False):
     release_connection()
     with UPLOAD_SLOTS:
-        return _enqueue(draft, files, request_token, replacement_id)
+        return _enqueue(draft, files, request_token, replacement_id, defer_extraction)
 
 
-def _enqueue(draft, files, request_token, replacement_id):
+def _enqueue(draft, files, request_token, replacement_id, defer_extraction):
     """Acknowledge only after every original and the job have been committed."""
     try:
         token = uuid.UUID(str(request_token))
@@ -120,7 +120,7 @@ def _enqueue(draft, files, request_token, replacement_id):
         _editable(draft)
         previous = draft.preparation_jobs.filter(request_token=token).first()
         if previous:
-            if previous.fingerprint != fingerprint:
+            if previous.fingerprint != fingerprint or previous.defer_extraction != defer_extraction:
                 raise PreparationError("This upload request changed. Reload the page before uploading again.")
             if previous.status == "cancelled":
                 raise PreparationError("This upload was removed. Reload the page before uploading again.")
@@ -135,6 +135,7 @@ def _enqueue(draft, files, request_token, replacement_id):
         job = DocumentPreparationJob.objects.create(
             draft=draft,
             request_token=token,
+            defer_extraction=defer_extraction,
             fingerprint=fingerprint,
             originals=manifests,
             originals_ready=False,
@@ -366,6 +367,7 @@ def process_preparation(pk, token):
                 files,
                 draft.jurisdiction,
                 replace_document_id=current.replacement_id,
+                defer_extraction=current.defer_extraction,
                 _stored_documents=stored,
                 _preparation_job_id=current.pk,
             )

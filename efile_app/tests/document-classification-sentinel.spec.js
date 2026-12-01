@@ -27,9 +27,6 @@ test('real uploaded PDF is extracted and classified against live Tyler choices',
     ]);
 
     await page.locator('#documents-input').setInputFiles(SENTINEL_PDF);
-    await page.getByRole('button', {
-        name: 'Upload selected files'
-    }).click();
     await expect(page.locator('.document-row')).toHaveCount(1, {
         timeout: 120000
     });

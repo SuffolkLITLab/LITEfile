@@ -10,12 +10,12 @@
         const limits = window.UploadLimits;
         return limits?.uploadProblem(input.files, limits.limitsFrom(input)) || "";
     };
-    // A file picked for one checklist item posts with its own form. Marking the
-    // input invalid stops that form before the file is sent.
     document.querySelectorAll('input[type="file"][name="document"]').forEach((input) => {
+        const error = document.getElementById(input.getAttribute("aria-describedby"));
         input.addEventListener("change", () => {
-            input.setCustomValidity(problemWith(input));
-            input.reportValidity();
+            const problem = problemWith(input);
+            error.textContent = problem;
+            if (problem) input.value = "";
         });
     });
 
@@ -23,6 +23,34 @@
     if (!form) return;
     const state = document.getElementById("checklist-upload-state");
     const errorBox = document.getElementById("checklist-upload-error");
+
+    const confirm = document.querySelector('#checklist-confirm-form button[type="submit"]');
+    const needsChecks = confirm.disabled;
+    const disclosure = document.getElementById("missing-document-state");
+    let uploading = false;
+    const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
+
+    const pending = document.getElementById("attachment-pending");
+
+    function updateContinue() {
+        const selected = inputs.some(input => input.files.length > 0);
+        pending.hidden = !selected || uploading;
+        confirm.disabled = needsChecks || uploading || selected;
+        if (selected) confirm.setAttribute("aria-describedby", pending.id);
+        else if (needsChecks) confirm.setAttribute("aria-describedby", "checks-pending");
+        else confirm.removeAttribute("aria-describedby");
+    }
+    inputs.forEach(input => input.addEventListener("change", updateContinue));
+    disclosure.querySelector("summary").addEventListener("click", event => {
+        if (uploading) event.preventDefault();
+    });
+    disclosure.addEventListener("toggle", () => {
+        if (!disclosure.open) {
+            form.reset();
+            errorBox.hidden = true;
+        }
+        updateContinue();
+    });
 
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -32,6 +60,8 @@
             errorBox.hidden = false;
             return;
         }
+        uploading = true;
+        updateContinue();
         state.hidden = false;
         errorBox.hidden = true;
         const button = form.querySelector('button[type="submit"]');
@@ -52,6 +82,8 @@
             if (!response.ok || !result.success) throw new Error(result.error || "Could not add documents.");
             reloadAtChecks();
         } catch (error) {
+            uploading = false;
+            updateContinue();
             state.hidden = true;
             errorBox.textContent = error.message;
             errorBox.hidden = false;

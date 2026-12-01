@@ -16,15 +16,12 @@ description: Add your finished forms to your filing.
 
 1. Choose **Choose PDF or Word files or drag them here**.
 2. Pick your files. You can pick more than one.
-3. Choose **Upload selected files**.
-4. A window shows each step: uploading your files, preparing the PDFs, then
-   reading your main document. Keep the page open. The window stays until
-   everything is done.
-5. When the window says **Your documents are ready**, choose
-   **Confirm information**. Or choose **Close** to add more files first.
+3. The upload starts when you pick a file. If you pick several files for your first upload, choose your main document first.
+4. Keep the page open while your files upload and LITEfile prepares the PDFs.
+5. If you want to file without AI, check **Do not use AI to read my documents**. Select **Confirm information**. Your answers open when the document check finishes.
 
-<img src="/img/user-guide/upload-ready.png" alt="Upload your documents page. One file, small-claims-complaint.pdf, is listed as Ready. A Confirm information button is at the bottom." className="doc-screenshot" width="700" loading="lazy" />
-<p className="screenshot-caption">Each file shows Ready when it is uploaded. Choose View PDF to see it.</p>
+<img src="/img/user-guide/upload-ready.png" alt="Petition.pdf listed under Your documents. The AI opt-out checkbox is beside Confirm information." className="doc-screenshot" width="700" loading="lazy" />
+<p className="screenshot-caption">Choose View PDF to open the uploaded copy.</p>
 
 ## Which file goes first?
 
@@ -43,7 +40,7 @@ LITEfile can use AI to read your first file and suggest answers, like the court
 and case type. You always check the answers next.
 
 If you don't want this, check **Do not use AI to read my documents**. Then you
-type the answers yourself. Choose **Learn more about how we use AI** for
+type the answers yourself. Choose **How we use AI** for
 details.
 
 ## Court rules
