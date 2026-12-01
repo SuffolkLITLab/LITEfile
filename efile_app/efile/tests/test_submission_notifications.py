@@ -620,7 +620,52 @@ def test_delivery_condition_owns_the_entire_markdown_block(show, expected):
 
     from efile.services.notification_email_html import _markdown_body
 
-    template = "Before\n{% if show %}\n- Read **this**\n{% else %}\n1. Wait\n{% endif %}\nAfter"
+    template = "Before\n{% if count > 1 %}\n- Read **this**\n{% else %}\n1. Wait\n{% endif %}\nAfter"
     body = _markdown_body(template, {"tracker_url": "https://example.test/"})
-    rendered = Engine().from_string(body).render(Context({"show": show}))
+    rendered = Engine().from_string(body).render(Context({"count": 2 if show else 1}))
     assert rendered.split() == f"<p>Before</p> {expected} <p>After</p>".split()
+
+
+def test_empty_or_escaped_fields_cannot_change_markdown_structure():
+    from bs4 import BeautifulSoup
+
+    from efile.services.notification_email_html import _markdown_body
+
+    tracker = "https://example.test/status/"
+    template = (
+        "**$empty**\nNext\n\n`$empty`\n\n- Contact\n  $help_line\n- Next\n\n"
+        r"\$tracker_url and &#36;tracker_url and $envelope\_number. "
+        "[Open $tracker_url](https://example.test/help) and $tracker_url"
+    )
+    html = _markdown_body(
+        template,
+        {"tracker_url": tracker, "help_line": "\nCall the clerk.", "empty": "", "envelope_number": "delivery value"},
+    )
+    body = BeautifulSoup(html, "html.parser")
+    assert not body.select("hr")
+    assert body.code is not None and body.code.get_text() == ""
+    assert [li.get_text(" ", strip=True) for li in body.select("ul > li")] == ["Contact Call the clerk.", "Next"]
+    assert "$tracker_url and $tracker_url and $envelope_number." in body.get_text()
+    assert [link.get("href") for link in body.select("a")] == ["https://example.test/help", tracker]
+    assert not body.select("a a")
+
+
+@pytest.mark.parametrize(
+    "url,allowed",
+    [
+        ("https://example.test/help", True),
+        ("mailto:help@example.test", True),
+        ("tel:5550100", True),
+        ("https:missing-host", False),
+        ("/help", False),
+        ("//example.test/help", False),
+        ("tel:", False),
+    ],
+)
+def test_email_markdown_links_need_a_destination(url, allowed):
+    from bs4 import BeautifulSoup
+
+    from efile.services.notification_email_html import _markdown_body
+
+    html = _markdown_body(f"[Help]({url})", {"tracker_url": "https://example.test/status/"})
+    assert bool(BeautifulSoup(html, "html.parser").select("a[href]")) is allowed

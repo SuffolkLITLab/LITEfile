@@ -3,6 +3,7 @@
 import re
 from html import escape
 from string import Template
+from urllib.parse import urlsplit
 
 from django.template.loader import render_to_string
 from django.utils.safestring import mark_safe
@@ -38,6 +39,7 @@ def _neutral_progress(timing):
     return "".join(parts)
 
 
+_LINK_STYLE = "color:#003c71;text-decoration:underline;"
 _TRACKER_LINK_TARGETS = {"$tracker_url", "$%7Btracker_url%7D"}
 
 
@@ -45,9 +47,14 @@ class EmailMarkdown(MarkdownIt):
     def validateLink(self, url):
         # Configured links need an email-safe destination. A tracker link can
         # also use an author-supplied Markdown label.
-        return url in _TRACKER_LINK_TARGETS or (
-            url.partition(":")[0].lower() in LINK_PROTOCOLS and super().validateLink(url)
-        )
+        if url in _TRACKER_LINK_TARGETS:
+            return True
+        try:
+            parts = urlsplit(url)
+            destination = parts.hostname if parts.scheme in {"http", "https"} else parts.path
+        except ValueError:
+            return False
+        return bool(destination) and parts.scheme in LINK_PROTOCOLS and super().validateLink(url)
 
 
 def _delivery_condition(state, start, end, silent):
@@ -57,58 +64,51 @@ def _delivery_condition(state, start, end, silent):
         return False
     if not silent:
         token = state.push("html_block", "", 0)
-        token.content = escape(line, quote=False) + "\n"
+        # This standalone directive is repository-owned proxy code. Jinjava
+        # consumes it before delivery and needs its literal comparison operators.
+        token.content = line + "\n"
         state.line = start + 1
     return True
 
 
 def _markdown_body(template, values):
     tracker_url = values["tracker_url"]
-    parser = EmailMarkdown("commonmark", {"html": False, "breaks": True}).disable("image")
+    parser = EmailMarkdown("commonmark", {"html": False, "breaks": True}).disable(["image", "text_join"])
 
     parser.block.ruler.before("paragraph", "delivery_condition", _delivery_condition, {"alt": ["paragraph", "list"]})
 
-    # Optional help and waiver text carries a leading line break. Give Markdown
-    # that break for paragraph/list layout, while keeping the actual values
-    # out of the parser. Preserve $$ for string.Template's final substitution.
-    def placeholder_layout(match):
-        key = match["named"] or match["braced"]
-        value = values.get(key)
-        if value == "":
-            return ""
-        if value and value.startswith("\n"):
-            return "\n" + match[0]
-        return match[0]
-
+    # Leave inline placeholders intact until Markdown has parsed emphasis, code
+    # and list markers. Only an optional value occupying a whole line needs
+    # layout handling: omit an absent item or separate an unindented paragraph.
     lines = []
     for line in template.splitlines():
-        # When a list item consists entirely of one optional value, its marker
-        # belongs to that value. An absent value should omit the whole item.
         item = re.fullmatch(r"[ \t]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+(\S+)[ \t]*", line)
-        placeholder = Template.pattern.fullmatch(item[1]) if item else None
+        placeholder = Template.pattern.fullmatch(item[1] if item else line.strip())
         if placeholder and (key := placeholder["named"] or placeholder["braced"]) in values:
-            if values[key]:
-                lines.append(line)
-        else:
-            lines.append(Template.pattern.sub(placeholder_layout, line))
+            if not values[key]:
+                continue
+            if not item and line == line.lstrip() and values[key].startswith("\n"):
+                lines.append("")
+        lines.append(line)
     tokens = parser.parse("\n".join(lines))
-    values = {key: value.removeprefix("\n") for key, value in values.items()}
     text_values = {key: escape(value, quote=False).replace("\n", "<br>") for key, value in values.items()}
-    tracker_link = (
-        f'<a href="{escape(tracker_url)}" style="color:#003c71;text-decoration:underline;">'
-        "View filing status and next steps</a>"
-    )
+    tracker_link = f'<a href="{escape(tracker_url)}" style="{_LINK_STYLE}">View filing status and next steps</a>'
     for block in tokens:
         if block.type in {"code_block", "fence"}:
             block.content = Template(block.content).safe_substitute(values)
         inside_link = False
-        for token in block.children or ():
+        children = block.children or []
+        for index, token in enumerate(children):
             if token.type == "link_open":
                 inside_link = True
+                token.attrSet("style", _LINK_STYLE)
                 if token.attrGet("href") in _TRACKER_LINK_TARGETS:
                     token.attrSet("href", tracker_url)
             elif token.type == "link_close":
                 inside_link = False
+            elif token.type == "text_special":
+                # Escaped punctuation and character references stay literal.
+                token.type = "text"
             elif token.type == "text":
                 # Insert values only in text nodes, after Markdown has parsed
                 # the template. Keep quotes in proxy-owned Jinjava conditions.
@@ -116,6 +116,8 @@ def _markdown_body(template, values):
                 token.content = Template(escape(token.content, quote=False)).safe_substitute(
                     text_values, tracker_url=escape(tracker_url, quote=False) if inside_link else tracker_link
                 )
+                if index == 0 or children[index - 1].type in {"softbreak", "hardbreak"}:
+                    token.content = token.content.removeprefix("<br>")
             elif token.type == "code_inline":
                 token.content = Template(token.content).safe_substitute(values)
     return parser.renderer.render(tokens, parser.options, {})

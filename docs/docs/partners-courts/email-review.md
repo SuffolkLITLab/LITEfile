@@ -76,9 +76,9 @@ write links as `[link text](https://example.org)`. A bare `$tracker_url`
 becomes “View filing status and next steps”. Subjects and `plain_text`
 bodies use the text as written. Case details, court contacts and optional
 paragraphs are inserted as literal text. A list item containing only an
-optional placeholder disappears when its value is empty. Put each proxy
-condition on its own line when it controls a list or paragraph. LITEfile
-supplies the progress tracker.
+optional placeholder disappears when its value is empty. Write proxy conditions
+outside code spans and code blocks. Put each directive on its own line when
+it controls a list or paragraph. LITEfile supplies the progress tracker.
 
 ```yaml
 submission_notifications:
