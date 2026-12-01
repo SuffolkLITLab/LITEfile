@@ -199,7 +199,7 @@
     }
 
     function canContinue() {
-        return !uploading && !uploadBlocked && selectedFiles.size === 0 && (analysisReady || waitOver);
+        return !uploading && (analysisReady || waitOver);
     }
 
     function showAnalysisStatus(title, detail) {
