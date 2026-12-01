@@ -116,6 +116,8 @@ async function checkFormatExplanation(page, scenario) {
         assert.match(await page.locator(".case-summary").innerText(), /You entered 2024 SC 43. The court lists this case as 2024-SC-000043/);
         await help.click();
         assert.equal(await page.getByText(/Court records and forms can show/).isVisible(), true);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator("#case-number-help").isVisible(), false);
     } else {
         assert.equal(await help.count(), 0);
     }

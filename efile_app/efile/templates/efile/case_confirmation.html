@@ -29,10 +29,12 @@
                     {{ case.docket_number }}
                     {% if entered_case_number %}
                         <p>{% blocktranslate with entered=entered_case_number found=case.docket_number %}You entered {{ entered }}. The court lists this case as {{ found }}. Check the case name and court before confirming.{% endblocktranslate %}</p>
-                        <details>
-                            <summary>{% translate "Why is the number different?" %}</summary>
+                        <button type="button"
+                                class="btn btn-link p-0"
+                                popovertarget="case-number-help">{% translate "Why is the number different?" %}</button>
+                        <div id="case-number-help" popover class="case-number-help">
                             <p>{% translate "Court records and forms can show the same case number with different spacing, dashes, or leading zeros. We searched for the number you entered first, then checked other formats when needed." %}</p>
-                        </details>
+                        </div>
                     {% endif %}
                 </dd>
             </div>
