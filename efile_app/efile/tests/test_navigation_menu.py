@@ -151,5 +151,18 @@ def test_the_menu_does_not_start_filings_on_a_get(client, user):
 
     response = client.get(START_URL)
 
-    assert response.status_code == 405
+    assert response.status_code == 302
+    assert response.url == OPTIONS_URL
     assert not FilingDraft.objects.exists()
+
+
+@pytest.mark.django_db
+def test_reopening_start_after_switching_views_keeps_the_signed_in_draft(client, user):
+    sign_in(client, user)
+    started = client.post(START_URL)
+    for _ in range(2):
+        reopened = client.get(START_URL, follow=True)
+        assert reopened.redirect_chain == [(started.url, 302)]
+        assert reopened.status_code == 200
+        assert reopened.wsgi_request.user == user
+    assert FilingDraft.objects.filter(user=user).count() == 1

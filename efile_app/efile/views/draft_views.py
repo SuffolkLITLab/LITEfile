@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404, redirect
 from django.views.decorators.http import require_http_methods
 
 from efile.api.suffolk_api_views import get_tyler_token
-from efile.models import FilingPlan
+from efile.models import FilingDraft, FilingPlan
 from efile.services.current_drafts import attach_current_draft, create_current_draft, get_current_draft
 from efile.services.drafts import draft_snapshot, write_case_data
 from efile.services.filing_path import FilingPathSource, record_filing_path_source
@@ -18,7 +18,7 @@ from efile.workflow import ExistingCase, WorkflowStepKey, get_step_url, normaliz
 logger = logging.getLogger(__name__)
 
 
-@require_http_methods(["POST"])
+@require_http_methods(["GET", "HEAD", "POST"])
 def start_filing(request, jurisdiction):
     """Start a fresh draft; ordinary starts choose new/existing after upload.
 
@@ -28,6 +28,14 @@ def start_filing(request, jurisdiction):
 
     if not request.user.is_authenticated or not get_tyler_token(request, jurisdiction):
         return redirect("efile_login", jurisdiction=jurisdiction)
+
+    if request.method in {"GET", "HEAD"}:
+        draft = get_current_draft(request, jurisdiction=jurisdiction)
+        if draft is None:
+            return redirect("efile_options", jurisdiction=jurisdiction)
+        if draft.status == FilingDraft.Status.SUBMITTING:
+            return redirect("submission_status", jurisdiction=jurisdiction)
+        return redirect("upload_documents", jurisdiction=jurisdiction)
 
     path = normalize_existing_case(request.POST.get("existing_case"))
     flush_cache_stay_logged_in(request.session)
