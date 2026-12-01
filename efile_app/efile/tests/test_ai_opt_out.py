@@ -255,7 +255,7 @@ def test_saved_ai_preference_is_available_in_a_closed_disclosure(client, opted_o
     assert 'id="ai-remember"' in page
     assert '<details class="ai-remember" id="ai-remember">' in page
     assert "AI preferences for future filings" in page
-    assert "Remember this choice" in page
+    assert "Use this choice for future filings" in page
     assert 'id="ai-remember-choice" />' in page
 
 
