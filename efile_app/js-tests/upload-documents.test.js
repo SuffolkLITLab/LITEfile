@@ -456,59 +456,7 @@ test("a failed later upload restores the completed analysis indicator", async ()
     assert.equal(page.node("upload-error").hidden, false);
 });
 
-test("multiple initial files wait for an explicit main-document choice", async () => {
-    const sent = [];
-    const page = uploadPage({
-        hasLead: false,
-        fetch: async (_url, options) => {
-            sent.push(options.body.files);
-            return reply({
-                preparation_pending: true
-            });
-        }
-    });
-    const input = page.node("documents-input");
-    input.files = [pdf("exhibit.pdf", 100, 1), pdf("petition.pdf", 200, 2), pdf("waiver.pdf", 300, 3)];
-    input.listeners.change();
-    await page.submit();
-    assert.equal(sent.length, 0);
-    assert.equal(page.node("main-document-dialog").open, true);
-    const radios = page.node("main-document-choices").children.map(label => label.children[0]);
-    assert.equal(radios.length, 3);
-    assert.ok(radios.every(radio => radio.required && !radio.checked));
-    await page.node("main-document-choice-form").listeners.submit({
-        preventDefault() {}
-    });
-    assert.equal(sent.length, 0);
-    radios[1].checked = true;
-    page.node("main-document-choice-form").listeners.submit({
-        preventDefault() {}
-    });
-    await page.node("document-upload-form").submission;
-    assert.equal(page.node("main-document-dialog").open, false);
-    assert.deepEqual(Array.from(sent[0], file => file.name), ["petition.pdf", "exhibit.pdf", "waiver.pdf"]);
-});
-
-test("cancel discards the selection without starting an upload", async () => {
-    let uploads = 0;
-    const page = uploadPage({
-        hasLead: false,
-        fetch: async () => {
-            uploads++;
-            return reply({});
-        }
-    });
-    const input = page.node("documents-input");
-    input.files = [pdf("one.pdf", 100, 1), pdf("two.pdf", 200, 2)];
-    input.listeners.change();
-    await page.submit();
-    page.node("main-document-cancel").listeners.click();
-    assert.equal(page.node("main-document-dialog").open, false);
-    assert.equal(input.files.length, 0);
-    assert.equal(uploads, 0);
-});
-
-test("identical filenames still select the intended file by identity", async () => {
+test("uploads identical filenames in selection order without prompting", async () => {
     let sent;
     const page = uploadPage({
         hasLead: false,
@@ -520,13 +468,9 @@ test("identical filenames still select the intended file by identity", async () 
     const input = page.node("documents-input");
     input.files = [pdf("same.pdf", 100, 1), pdf("same.pdf", 200, 2)];
     input.listeners.change();
-    await page.submit();
-    page.node("main-document-choices").children[1].children[0].checked = true;
-    page.node("main-document-choice-form").listeners.submit({
-        preventDefault() {}
-    });
     await page.node("document-upload-form").submission;
-    assert.deepEqual(Array.from(sent, file => file.size), [200, 100]);
+    assert.deepEqual(Array.from(sent, file => file.size), [100, 200]);
+    assert.ok(!page.node("main-document-dialog").open);
 });
 
 test("a single file or an existing main document does not require a new choice", async () => {

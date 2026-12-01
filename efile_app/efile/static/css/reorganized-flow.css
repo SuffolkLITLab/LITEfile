@@ -403,6 +403,12 @@
     padding: 0.85rem 1rem;
 }
 
+.document-row>.document-preview {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin: 0;
+}
+
 .document-row__icon {
     color: var(--danger-icon);
     font-size: 1.4rem;

@@ -3,7 +3,9 @@
          data-pdf-preview
          {% if open_preview %}open{% endif %}>
     <summary>
-        {% if short_preview_label %}
+        {% if upload_preview %}
+            {% translate "View PDF" %}<span class="visually-hidden">: {{ document.name|default:document.original_filename }}</span>
+        {% elif short_preview_label %}
             {% translate "Preview PDF" %}<span class="visually-hidden">: {{ document.name|default:document.original_filename }}</span>
         {% else %}
             {% translate "View PDF:" %} {{ document.name|default:document.original_filename }}

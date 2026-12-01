@@ -24,7 +24,7 @@
         {% endif %}
         {% if upload_disclaimers %}
             <details class="border rounded p-3 mb-3">
-                <summary>{% translate "Private information and court rules for documents" %}</summary>
+                <summary>{% translate "Court rules about documents" %}</summary>
                 <div class="mt-3">
                     <p>{% ui_text "upload_documents.court_rules_intro" %}</p>
                     {% include "efile/partials/court_disclaimers.html" with court_disclaimers=upload_disclaimers only %}
@@ -54,20 +54,6 @@
                    name="upload_request_token"
                    value="{{ upload_request_token }}">
             <fieldset {% if preparation_job %}disabled{% endif %}>
-                {% if documents %}
-                    <details class="mb-3" id="replace-document-disclosure">
-                        <summary>{% translate "Replace a document" %}</summary>
-                        <label class="visually-hidden" for="replace-document">{% translate "Document to replace" %}</label>
-                        <select id="replace-document"
-                                name="replace_document_id"
-                                autocomplete="off"
-                                class="form-select mb-3">
-                            <option value="">{% translate "Add documents" %}</option>
-                            {% for document in documents %}<option value="{{ document.pk }}">{% blocktranslate with name=document.name %}Replace {{ name }}{% endblocktranslate %}</option>{% endfor %}
-                        </select>
-                        <p>{% translate "Select a document, then choose its replacement file. Your filing choices stay saved." %}</p>
-                    </details>
-                {% endif %}
                 {% ui_text "upload_documents.document_rules_help" as document_rules_help %}
                 {% ui_text "upload_documents.order_help" as order_help %}
                 {% if document_rules_help or order_help %}
@@ -128,18 +114,18 @@
                         <span class="document-row__icon"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i></span>
                         <span class="document-row__details">
                             <strong>{{ document.name|default:document.original_filename }}</strong>
-                            <small>
-                                {% if document.role == "lead" %}
-                                    {% translate "Main document" %}
-                                {% else %}
-                                    {% translate "Supporting document" %}
-                                {% endif %}
-                            </small>
+                            {% if not awaiting_confirmation %}
+                                <small>
+                                    {% if document.role == "lead" %}
+                                        {% translate "Main document" %}
+                                    {% else %}
+                                        {% translate "Supporting document" %}
+                                    {% endif %}
+                                </small>
+                            {% endif %}
                         </span>
                         {% if document.role == "lead" and extraction_pending %}
                             <span class="status-pill status-pill--analyzing"><i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> {% translate "Analyzing" %}</span>
-                        {% else %}
-                            <span class="status-pill status-pill--ready"><i class="fa-solid fa-check" aria-hidden="true"></i> {% translate "Ready" %}</span>
                         {% endif %}
                         <button class="btn btn-link text-danger remove-document"
                                 type="button"
@@ -148,8 +134,8 @@
                             <i class="fa-solid fa-trash" aria-hidden="true"></i>
                             <span>{% translate "Remove" %}</span>
                         </button>
+                        {% include "efile/components/document_preview.html" with upload_preview=True %}
                     </article>
-                    {% include "efile/components/document_preview.html" %}
                 {% endfor %}
             </section>
         {% endif %}
@@ -157,49 +143,6 @@
             <span id="ai-choice-error-text"></span>
             <button id="retry-ai-choice" type="button" class="btn btn-outline-secondary">{% translate "Try again" %}</button>
         </div>
-        <fieldset {% if preparation_job %}disabled{% endif %}>
-            <button class="ai-explainer"
-                    type="button"
-                    id="ai-explainer"
-                    aria-label="{% translate "How we use AI" %}">{% translate "How we use AI" %}</button>
-            {% comment %}
-            Account preferences are optional secondary controls. Merely opening
-            this disclosure does not change the saved preference.
-            {% endcomment %}
-            <details class="ai-remember" id="ai-remember">
-                <summary>{% translate "AI preferences for future filings" %}</summary>
-                <div class="form-check">
-                    <input class="form-check-input"
-                           type="checkbox"
-                           name="remember_ai_choice"
-                           value="yes"
-                           disabled
-                           id="ai-remember-choice" />
-                    <label class="form-check-label" for="ai-remember-choice">{% translate "Use this choice for future filings" %}</label>
-                </div>
-            </details>
-            {% comment %}
-            Both states of the choice are written here so each one is a
-            translated string rather than something JavaScript assembles. The
-            script shows whichever matches the checkbox.
-            {% endcomment %}
-            <p class="ai-choice__note ai-choice__note--off"
-               id="ai-note-off"
-               {% if not ai_opted_out %}hidden{% endif %}>
-                <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-                {% translate "AI is off. We will only use rules like matching exact text to fill in answers." %}
-            </p>
-            {% comment %}
-            The account-wide answer has no other screen, so the page it is set
-            from is also the page that says it is in force.
-            {% endcomment %}
-            {% if account_ai_opted_out %}
-                <p class="ai-choice__saved">
-                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-                    {% translate "Saved: new filings start with AI off. You can change this for each filing." %}
-                </p>
-            {% endif %}
-        </fieldset>
         <div class="workflow-actions upload-navigation">
             {% comment %}
             Back follows the way this filing started: the start menu or a plan
@@ -218,16 +161,53 @@
             {% endif %}
             <fieldset class="upload-confirm-actions"
                       {% if preparation_job %}disabled{% endif %}>
-                <div class="form-check">
-                    <input class="form-check-input"
-                           type="checkbox"
-                           name="ai_opt_out"
-                           value="yes"
-                           disabled
-                           id="ai-opt-out"
-                           data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
-                           {% if ai_opted_out %}checked{% endif %} />
-                    <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
+                <div>
+                    <div class="form-check">
+                        <input class="form-check-input"
+                               type="checkbox"
+                               name="ai_opt_out"
+                               value="yes"
+                               disabled
+                               id="ai-opt-out"
+                               data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
+                               {% if ai_opted_out %}checked{% endif %} />
+                        <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
+                        <button class="extraction-marker-help"
+                                type="button"
+                                id="ai-explainer"
+                                aria-label="{% translate "How we use AI" %}"
+                                {% if ai_opted_out %}hidden{% endif %}>
+                            <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <details class="ai-remember" id="ai-remember">
+                        <summary>{% translate "AI preferences for future filings" %}</summary>
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   name="remember_ai_choice"
+                                   value="yes"
+                                   disabled
+                                   id="ai-remember-choice" />
+                            <label class="form-check-label" for="ai-remember-choice">{% translate "Use this choice for future filings" %}</label>
+                        </div>
+                    </details>
+                    <p class="ai-choice__note ai-choice__note--off"
+                       id="ai-note-off"
+                       {% if not ai_opted_out %}hidden{% endif %}>
+                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                        {% translate "AI is off. We will only use rules like matching exact text to fill in answers." %}
+                    </p>
+                    {% comment %}
+            The account-wide answer has no other screen, so the page it is set
+            from is also the page that says it is in force.
+                    {% endcomment %}
+                    {% if account_ai_opted_out %}
+                        <p class="ai-choice__saved">
+                            <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                            {% translate "Saved: new filings start with AI off. You can change this for each filing." %}
+                        </p>
+                    {% endif %}
                 </div>
                 {% if awaiting_confirmation and not preparation_job %}
                     <button type="button"
@@ -249,13 +229,20 @@
             <p id="main-document-help">{% translate "Choose the document that tells the court what you are asking for, such as a complaint, petition, motion, or answer. We will read this document first to suggest case information." %}</p>
             <fieldset>
                 <legend class="visually-hidden">{% translate "Choose your main document" %}</legend>
-                <div id="main-document-choices" class="compact-choice-list"></div>
+                <div id="main-document-choices" class="compact-choice-list">
+                    {% for document in documents %}
+                        <label>
+                            <input type="radio" name="main_file" required value="{{ document.pk }}" />
+                            <span>{{ forloop.counter }}. {{ document.name|default:document.original_filename }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
             </fieldset>
             <div class="workflow-actions">
                 <button type="button"
                         id="main-document-cancel"
                         class="btn btn-outline-secondary">{% translate "Cancel" %}</button>
-                <button type="submit" class="btn btn-primary">{% translate "Upload documents" %}</button>
+                <button type="submit" class="btn btn-primary">{% translate "Continue" %}</button>
             </div>
         </form>
     </dialog>
