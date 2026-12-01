@@ -167,7 +167,7 @@
                                name="ai_opt_out"
                                value="yes"
                                id="ai-opt-out"
-                               data-preference-url="{% url 'upload_documents' jurisdiction %}"
+                               data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
                                {% if ai_opted_out %}checked{% endif %} />
                         <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
                     </div>
