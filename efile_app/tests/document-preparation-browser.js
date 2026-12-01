@@ -146,6 +146,7 @@ async function main() {
             await page.reload();
             assert.equal(await choice.isChecked(), checked);
             assert.equal(await help.isVisible(), !checked);
+            assert.equal(await remember.isVisible(), checked);
             assert.equal(await page.getByRole("button", {
                 name: "Confirm information"
             }).isVisible(), true);

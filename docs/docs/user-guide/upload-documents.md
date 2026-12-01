@@ -40,7 +40,7 @@ LITEfile can use AI to read your first file and suggest answers, like the court
 and case type. You always check the answers next.
 
 If you don't want this, check **Do not use AI to read my documents**. Then you
-type the answers yourself. The help icon beside the checkbox explains how AI works when it is on.
+type the answers yourself. Check **Use this choice for future filings** to keep AI off for new filings too. When AI is on, select **How we use AI** for details.
 
 ## Court rules
 

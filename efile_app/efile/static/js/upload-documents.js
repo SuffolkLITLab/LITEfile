@@ -30,7 +30,6 @@
     const aiOptOut = document.getElementById("ai-opt-out");
     const aiNoteOn = document.getElementById("ai-note-on");
     const aiNoteOff = document.getElementById("ai-note-off");
-    const aiExplainer = document.getElementById("ai-explainer");
     const aiExplainerContent = document.getElementById("ai-explainer-content");
     const aiRememberChoice = document.getElementById("ai-remember-choice");
     const selectedFiles = new Map();
@@ -255,9 +254,8 @@
             waitTimerDone = true;
         }, Number(form.dataset.waitSeconds) * 1000);
     }
-    // Merely opening preferences never changes the account default. Include
-    // it only after the filer changes an AI setting during this page load.
-    let aiChoiceTouched = false;
+    // Only the future-filings checkbox changes the account default.
+    let rememberChoiceTouched = false;
 
     function aiIsOff() {
         return Boolean(aiOptOut && aiOptOut.checked);
@@ -265,7 +263,7 @@
 
     function addAiChoice(body) {
         body.set("ai_opt_out", aiIsOff() ? "yes" : "");
-        if (aiChoiceTouched && aiRememberChoice) body.set("remember_ai_choice", aiRememberChoice.checked ? "yes" : "no");
+        if (rememberChoiceTouched && aiIsOff() && aiRememberChoice) body.set("remember_ai_choice", aiRememberChoice.checked ? "yes" : "no");
     }
 
     async function saveAiPreference(action = "ai_preference") {
@@ -291,6 +289,7 @@
                     body
                 }
             );
+            rememberChoiceTouched = false;
             // The document on file was already read the other way, so the page
             // is showing answers that no longer apply. Reload into the fresh
             // analysis instead of leaving them there.
@@ -321,7 +320,6 @@
     if (aiOptOut) {
         aiOptOut.addEventListener("change", () => {
             const optedOut = aiOptOut.checked;
-            if (aiExplainer) aiExplainer.hidden = optedOut;
             if (optedOut) aiExplainerContent?.hidePopover?.();
             if (aiNoteOn) aiNoteOn.hidden = optedOut;
             if (aiNoteOff) aiNoteOff.hidden = !optedOut;
@@ -331,7 +329,6 @@
             document.querySelectorAll(".processing-steps__reading-rules").forEach((label) => {
                 label.hidden = !optedOut;
             });
-            aiChoiceTouched = true;
             saveAiPreference();
         });
         aiOptOut.disabled = false;
@@ -339,7 +336,7 @@
 
     if (aiRememberChoice) {
         aiRememberChoice.addEventListener("change", () => {
-            aiChoiceTouched = true;
+            rememberChoiceTouched = true;
             saveAiPreference();
         });
         aiRememberChoice.disabled = false;

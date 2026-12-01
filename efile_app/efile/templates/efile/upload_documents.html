@@ -156,56 +156,41 @@
             {% endif %}
             <fieldset class="upload-confirm-actions"
                       {% if preparation_job %}disabled{% endif %}>
-                <div>
-                    <div class="form-check">
+                <div class="form-check">
+                    <input class="form-check-input"
+                           type="checkbox"
+                           name="ai_opt_out"
+                           value="yes"
+                           disabled
+                           id="ai-opt-out"
+                           data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
+                           {% if ai_opted_out %}checked{% endif %} />
+                    <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
+                </div>
+                <div class="upload-ai-options">
+                    <button class="upload-ai-help"
+                            type="button"
+                            id="ai-explainer"
+                            popovertarget="ai-explainer-content">
+                        {% translate "How we use AI" %}
+                        <span class="extraction-marker-help" aria-hidden="true"><i class="fa-regular fa-circle-question"></i></span>
+                    </button>
+                    <div id="ai-explainer-content" class="case-number-help" popover>
+                        <strong>{% translate "How we use AI" %}</strong>
+                        <p>{% translate "AI reads your file and suggests court filing choices. Check the answers before you file." %}</p>
+                        <p>{% translate "Your files are kept only as long as needed for your filing. They are never used to train AI." %}</p>
+                        <p>{% translate "You can file without AI. We will still look for form and case numbers." %}</p>
+                    </div>
+                    <div class="form-check ai-remember" id="ai-remember">
                         <input class="form-check-input"
                                type="checkbox"
-                               name="ai_opt_out"
+                               name="remember_ai_choice"
                                value="yes"
                                disabled
-                               id="ai-opt-out"
-                               data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
-                               {% if ai_opted_out %}checked{% endif %} />
-                        <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
-                        <span class="upload-ai-help">
-                            <button class="extraction-marker-help"
-                                    type="button"
-                                    id="ai-explainer"
-                                    popovertarget="ai-explainer-content"
-                                    aria-label="{% translate "How we use AI" %}"
-                                    {% if ai_opted_out %}hidden{% endif %}>
-                                <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
-                            </button>
-                        </span>
-                        <div id="ai-explainer-content" class="case-number-help" popover>
-                            <strong>{% translate "How we use AI" %}</strong>
-                            <p>{% translate "AI reads your file and suggests court filing choices. Check the answers before you file." %}</p>
-                            <p>{% translate "Your files are kept only as long as needed for your filing. They are never used to train AI." %}</p>
-                            <p>{% translate "You can file without AI. We will still look for form and case numbers." %}</p>
-                        </div>
+                               {% if account_ai_opted_out %}checked{% endif %}
+                               id="ai-remember-choice" />
+                        <label class="form-check-label" for="ai-remember-choice">{% translate "Use this choice for future filings" %}</label>
                     </div>
-                    <details class="ai-remember" id="ai-remember">
-                        <summary>{% translate "AI preferences for future filings" %}</summary>
-                        <div class="form-check">
-                            <input class="form-check-input"
-                                   type="checkbox"
-                                   name="remember_ai_choice"
-                                   value="yes"
-                                   disabled
-                                   id="ai-remember-choice" />
-                            <label class="form-check-label" for="ai-remember-choice">{% translate "Use this choice for future filings" %}</label>
-                        </div>
-                    </details>
-                    {% comment %}
-            The account-wide answer has no other screen, so the page it is set
-            from is also the page that says it is in force.
-                    {% endcomment %}
-                    {% if account_ai_opted_out %}
-                        <p class="ai-choice__saved">
-                            <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-                            {% translate "Saved: new filings start with AI off. You can change this for each filing." %}
-                        </p>
-                    {% endif %}
                 </div>
                 {% if awaiting_confirmation and not preparation_job %}
                     <button type="button"
