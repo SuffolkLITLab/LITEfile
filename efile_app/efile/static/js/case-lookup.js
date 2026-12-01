@@ -178,16 +178,18 @@
             if (!courtSelect.value && inferred && !manualCourt) await inferCourt();
             if (!courtSelect.value) throw new Error("Choose a court to search for your case.");
             const jurisdiction = apiUtils.getCurrentJurisdiction();
+            const searchedCourt = courtSelect.selectedOptions[0];
+            const enteredNumber = caseNumber.value.trim();
             const lookup = await apiUtils.fetchJSON("/api/suffolk/lookup-case/", "GET", {
-                court: courtSelect.value,
-                caseNumber: caseNumber.value.trim(),
+                court: searchedCourt.value,
+                caseNumber: enteredNumber,
                 jurisdiction,
             });
             if (!lookup.success || !lookup.caseInfo?.caseTrackingID) {
                 throw new Error(lookup.error || "We could not find a matching case. Check the court and case number.");
             }
 
-            const selectedCourt = courtSelect.selectedOptions[0];
+            if (searchedCourt.value !== courtSelect.value || enteredNumber !== caseNumber.value.trim()) throw new Error("Your search changed. Choose Find my case to search again.");
             const caseInfo = lookup.caseInfo;
             const saveResponse = await fetch(window.location.href, {
                 method: "POST",
@@ -197,9 +199,10 @@
                 },
                 body: JSON.stringify({
                     court: courtSelect.value,
-                    court_name: apiUtils.cleanOptionText(selectedCourt?.textContent),
+                    court_name: apiUtils.cleanOptionText(searchedCourt.textContent),
                     case_tracking_id: caseInfo.caseTrackingID,
-                    case_docket_id: caseInfo.caseDocketID || caseNumber.value.trim(),
+                    case_docket_id: caseInfo.caseDocketID || enteredNumber,
+                    entered_case_number: lookup.alternate_format || caseInfo.caseDocketID !== enteredNumber ? enteredNumber : "",
                     case_title: caseInfo.caseTitle || "",
                     case_category_code: caseInfo.caseCategoryCode || "",
                     case_category_name: caseInfo.caseCategoryName || "",

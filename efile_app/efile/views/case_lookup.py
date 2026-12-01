@@ -11,6 +11,7 @@ from efile.services.court_selection import fetch_courts
 from efile.services.current_drafts import ensure_current_draft
 from efile.services.docket_courts import infer_massachusetts_court
 from efile.services.drafts import draft_snapshot, write_case_data
+from efile.services.existing_cases import import_ready
 from efile.workflow import (
     ExistingCase,
     WorkflowStepKey,
@@ -75,6 +76,12 @@ def case_lookup(request, jurisdiction):
             },
             current_step=WorkflowStepKey.CASE_CONFIRMATION,
         )
+        key = f"case_lookup_format_{draft.pk}"
+        entered = data.get("entered_case_number")
+        if isinstance(entered, str) and entered and entered != docket_number:
+            request.session[key] = [tracking_id, docket_number, entered[:120]]
+        else:
+            request.session.pop(key, None)
         return JsonResponse(
             {
                 "success": True,
@@ -86,6 +93,8 @@ def case_lookup(request, jurisdiction):
         )
 
     context = {
+        "return_to": return_target(request),
+        "can_return_to_review": import_ready(draft),
         "is_logged_in": True,
         "filing_draft": draft_snapshot(draft),
         "guessed_court": (draft.extracted_guesses or {}).get("court", ""),

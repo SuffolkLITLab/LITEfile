@@ -27,6 +27,18 @@
                 <dt>{% translate "Case number" %}</dt>
                 <dd>
                     {{ case.docket_number }}
+                    {% if entered_case_number %}
+                        <button type="button"
+                                class="extraction-marker-help"
+                                aria-label="{% translate "Why is the number different?" %}"
+                                popovertarget="case-number-help">
+                            <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+                        </button>
+                        <p>{% blocktranslate with entered=entered_case_number found=case.docket_number %}You entered {{ entered }}. The court lists this case as {{ found }}.{% endblocktranslate %}</p>
+                        <div id="case-number-help" popover class="case-number-help">
+                            <p>{% translate "Court records and forms can show the same case number with different spacing, dashes, or leading zeros." %}</p>
+                        </div>
+                    {% endif %}
                 </dd>
             </div>
             <div>

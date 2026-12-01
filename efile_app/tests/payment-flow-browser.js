@@ -335,6 +335,12 @@ async function main() {
     try {
         // 9. A missing document added on the checklist is checked there.
         const checklist = config.baseUrl + config.checklistUrl;
+        await page.goto(checklist + "&return_to=review");
+        await page.getByRole("link", {
+            name: "Back to review",
+            exact: true
+        }).click();
+        await page.waitForURL(/\/review\//);
         const addMissing = async (file) => {
             await page.goto(checklist);
             await page.locator(".add-missing-toggle").click();
@@ -383,6 +389,21 @@ async function main() {
         await screenshot("browser-failure-4.png");
         throw error;
     }
+    await page.goto(config.baseUrl + config.peopleUrl);
+    const back = page.locator(".workflow-actions").getByRole("link", {
+        name: "Back",
+        exact: true
+    });
+    await page.locator("details").filter({
+        has: page.locator('a[href*="your-information"][href*="edit=1"]')
+    }).locator("summary").click();
+    await page.getByRole("link", {
+        name: "Edit your contact information"
+    }).click();
+    await page.waitForURL(/your-information/);
+    await page.goto(config.baseUrl + config.peopleUrl);
+    await back.click();
+    await page.locator("#organize-documents-form").waitFor();
     assert.deepEqual(errors, []);
     console.log("Fees browser validation passed.");
     await browser.close();

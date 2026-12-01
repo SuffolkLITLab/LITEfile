@@ -1,6 +1,7 @@
 """Confidentiality regressions use synthetic identities and no external services."""
 
 import json
+from threading import Barrier
 from unittest.mock import Mock, patch
 
 import pytest
@@ -332,6 +333,82 @@ def test_case_lookup_accepts_literal_court_codes_and_uses_query_params(signed_in
     assert get.call_args.args[0].endswith("/jurisdictions/illinois/cases/courts/cook:law1/cases")
     assert get.call_args.kwargs["params"] == {"docket_number": "A&B/123"}
     assert get.call_args.kwargs["allow_redirects"] is False
+
+
+@pytest.mark.parametrize("entered", ["2024 SC 43", "020240SC000043"])
+def test_case_lookup_retries_illinois_docket_spacing_and_zero_padding(signed_in, entered):
+    client, _ = signed_in
+
+    def lookup(url, *, params, **kwargs):
+        response = Mock(status_code=200)
+        spelling = params["docket_number"]
+        response.json.return_value = (
+            [{"caseTrackingID": "found", "caseDocketID": spelling}] if spelling == "2024-SC-000043" else []
+        )
+        return response
+
+    with patch("efile.api.suffolk_api_views.requests.get", side_effect=lookup) as get:
+        response = client.get(
+            "/api/suffolk/lookup-case/", {"jurisdiction": "illinois", "court": "lake", "caseNumber": entered}
+        )
+    assert get.call_args_list[0].kwargs["params"]["docket_number"] == entered
+    assert response.json()["caseInfo"]["caseDocketID"] == "2024-SC-000043"
+
+
+def test_original_court_query_accepts_display_spacing_before_trying_alternatives():
+    from efile.api.suffolk_api_views import lookup_docket_records
+
+    record = {"caseTrackingID": "ma-case", "caseDocketID": "1448CV001026"}
+    response = Mock(status_code=200)
+    response.json.return_value = [record]
+    with patch("efile.api.suffolk_api_views.requests.get", return_value=response) as get:
+        matches, alternate = lookup_docket_records("https://court.invalid", {}, "1448 CV 001026", "massachusetts")
+    assert matches == [record]
+    assert not alternate
+    get.assert_called_once()
+    assert get.call_args.kwargs["timeout"] == 30
+
+
+@pytest.mark.parametrize("entered", ["2024 SC 43", "2024\u00a0SC\t43"])
+def test_parallel_docket_search_waits_for_all_matches_and_deduplicates(signed_in, entered):
+    from efile.api.suffolk_api_views import docket_spellings
+
+    alternatives = docket_spellings(entered, "illinois")[1:]
+    barrier = Barrier(len(alternatives), timeout=3)
+
+    def lookup(url, *, params, **kwargs):
+        spelling = params["docket_number"]
+        response = Mock(status_code=200)
+        response.json.return_value = []
+        if spelling != entered:
+            barrier.wait()
+            response.json.return_value = [{"caseTrackingID": "same-case", "caseDocketID": "2024-SC-000043"}]
+        return response
+
+    with patch("efile.api.suffolk_api_views.requests.get", side_effect=lookup) as get:
+        result = (
+            signed_in[0]
+            .get("/api/suffolk/lookup-case/", {"jurisdiction": "illinois", "court": "lake", "caseNumber": entered})
+            .json()
+        )
+    assert get.call_args_list[0].kwargs["params"]["docket_number"] == entered
+    assert get.call_count == len(alternatives) + 1
+    assert result["alternate_format"]
+    assert result["caseInfo"]["caseTrackingID"] == "same-case"
+
+
+@pytest.mark.parametrize("number", ["12-3", "20-24 S-C 1-2"])
+def test_unrecognized_docket_has_no_guessed_alternate(signed_in, number):
+    upstream = Mock(status_code=200)
+    upstream.json.return_value = []
+    with patch("efile.api.suffolk_api_views.requests.get", return_value=upstream) as get:
+        result = (
+            signed_in[0]
+            .get("/api/suffolk/lookup-case/", {"jurisdiction": "illinois", "court": "lake", "caseNumber": number})
+            .json()
+        )
+    assert not result["success"]
+    get.assert_called_once()
 
 
 @pytest.mark.parametrize("value", ["..", ".", "%2e%2e", "court/../other", "court?query", "court#fragment"])
