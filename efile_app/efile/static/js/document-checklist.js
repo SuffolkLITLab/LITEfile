@@ -30,10 +30,20 @@
     let uploading = false;
     const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
 
+    const pending = document.getElementById("attachment-pending");
+
     function updateContinue() {
-        confirm.disabled = needsChecks || disclosure.open || uploading || inputs.some(input => input.files.length > 0);
+        const selected = inputs.some(input => input.files.length > 0);
+        pending.hidden = !selected || uploading;
+        confirm.disabled = needsChecks || uploading || selected;
+        if (selected) confirm.setAttribute("aria-describedby", pending.id);
+        else if (needsChecks) confirm.setAttribute("aria-describedby", "checks-pending");
+        else confirm.removeAttribute("aria-describedby");
     }
     inputs.forEach(input => input.addEventListener("change", updateContinue));
+    disclosure.querySelector("summary").addEventListener("click", event => {
+        if (uploading) event.preventDefault();
+    });
     disclosure.addEventListener("toggle", () => {
         if (!disclosure.open) {
             form.reset();
