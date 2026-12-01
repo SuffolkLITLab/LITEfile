@@ -306,22 +306,6 @@
     font-size: 0.92rem;
 }
 
-/* A quiet trigger next to the choice it explains. The dotted underline is
-   what tells a reader the words open something. */
-.ai-explainer {
-    background: none;
-    border: 0;
-    border-bottom: 1px dotted var(--better-blue);
-    color: var(--better-blue);
-    font-size: 0.92rem;
-    padding: 0;
-}
-
-.ai-explainer:hover,
-.ai-explainer:focus-visible {
-    border-bottom-style: solid;
-}
-
 .ai-choice__note {
     color: var(--text-muted);
     font-size: 0.86rem;

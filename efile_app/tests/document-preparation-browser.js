@@ -125,7 +125,7 @@ async function main() {
             name: "How we use AI"
         });
         await help.click();
-        await page.getByRole("tooltip").waitFor();
+        await page.locator("#ai-explainer-content:popover-open").waitFor();
         await page.keyboard.press("Escape");
         const choice = page.locator("#ai-opt-out");
         for (const checked of [true, false, true]) {

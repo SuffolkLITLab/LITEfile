@@ -98,11 +98,6 @@
             <div class="alert alert-danger" id="upload-error" role="alert" hidden></div>
             <button class="btn btn-primary" id="upload-button" type="submit" hidden>{% translate "Retry upload" %}</button>
         </form>
-        <template id="ai-explainer-content">
-            <p>{% translate "AI reads your file and suggests court filing choices. Check the answers before you file." %}</p>
-            <p>{% translate "Your files are kept only as long as needed for your filing. They are never used to train AI." %}</p>
-            <p>{% translate "You can file without AI. We will still look for form and case numbers." %}</p>
-        </template>
         {% if documents %}
             <section class="document-list" aria-labelledby="uploaded-heading">
                 <div class="document-list__heading">
@@ -175,10 +170,17 @@
                         <button class="extraction-marker-help"
                                 type="button"
                                 id="ai-explainer"
+                                popovertarget="ai-explainer-content"
                                 aria-label="{% translate "How we use AI" %}"
                                 {% if ai_opted_out %}hidden{% endif %}>
                             <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
                         </button>
+                        <div id="ai-explainer-content" class="case-number-help" popover>
+                            <strong>{% translate "How we use AI" %}</strong>
+                            <p>{% translate "AI reads your file and suggests court filing choices. Check the answers before you file." %}</p>
+                            <p>{% translate "Your files are kept only as long as needed for your filing. They are never used to train AI." %}</p>
+                            <p>{% translate "You can file without AI. We will still look for form and case numbers." %}</p>
+                        </div>
                     </div>
                     <details class="ai-remember" id="ai-remember">
                         <summary>{% translate "AI preferences for future filings" %}</summary>

@@ -264,27 +264,6 @@
         return Boolean(aiOptOut && aiOptOut.checked);
     }
 
-    if (aiExplainer && aiExplainerContent && window.bootstrap) {
-        const popover = new window.bootstrap.Popover(aiExplainer, {
-            title: aiExplainer.getAttribute("aria-label"),
-            content: aiExplainerContent.innerHTML,
-            html: true,
-            trigger: "click",
-            placement: "top",
-            customClass: "ai-explainer-popover"
-        });
-        // Bootstrap's click trigger only closes on the trigger itself, which
-        // leaves the panel stranded over the page once attention moves on.
-        document.addEventListener("click", (event) => {
-            const inside = aiExplainer.contains(event.target) || event.target.closest(".ai-explainer-popover");
-            if (!inside) popover.hide();
-        });
-        document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") popover.hide();
-        });
-    }
-
-
     function addAiChoice(body) {
         body.set("ai_opt_out", aiIsOff() ? "yes" : "");
         if (aiChoiceTouched && aiRememberChoice) body.set("remember_ai_choice", aiRememberChoice.checked ? "yes" : "no");
@@ -344,6 +323,7 @@
         aiOptOut.addEventListener("change", () => {
             const optedOut = aiOptOut.checked;
             if (aiExplainer) aiExplainer.hidden = optedOut;
+            if (optedOut) aiExplainerContent?.hidePopover?.();
             if (aiNoteOn) aiNoteOn.hidden = optedOut;
             if (aiNoteOff) aiNoteOff.hidden = !optedOut;
             document.querySelectorAll(".processing-steps__reading-ai").forEach((label) => {
