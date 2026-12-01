@@ -26,12 +26,23 @@
 
     const confirm = document.querySelector('#checklist-confirm-form button[type="submit"]');
     const needsChecks = confirm.disabled;
+    const disclosure = document.getElementById("missing-document-state");
+    let addingDocuments = false;
+    let uploading = false;
     const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
 
     function updateContinue() {
-        confirm.disabled = needsChecks || inputs.some(input => input.files.length > 0);
+        confirm.disabled = needsChecks || addingDocuments || uploading || inputs.some(input => input.files.length > 0);
     }
     inputs.forEach(input => input.addEventListener("change", updateContinue));
+    disclosure.addEventListener("show.bs.collapse", () => {
+        addingDocuments = true;
+        updateContinue();
+    });
+    disclosure.addEventListener("hidden.bs.collapse", () => {
+        addingDocuments = false;
+        updateContinue();
+    });
 
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -41,6 +52,8 @@
             errorBox.hidden = false;
             return;
         }
+        uploading = true;
+        updateContinue();
         state.hidden = false;
         errorBox.hidden = true;
         const button = form.querySelector('button[type="submit"]');
@@ -61,6 +74,8 @@
             if (!response.ok || !result.success) throw new Error(result.error || "Could not add documents.");
             reloadAtChecks();
         } catch (error) {
+            uploading = false;
+            updateContinue();
             state.hidden = true;
             errorBox.textContent = error.message;
             errorBox.hidden = false;
