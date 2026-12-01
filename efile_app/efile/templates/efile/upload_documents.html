@@ -173,6 +173,7 @@
                            type="checkbox"
                            name="remember_ai_choice"
                            value="yes"
+                           disabled
                            id="ai-remember-choice" />
                     <label class="form-check-label" for="ai-remember-choice">{% translate "Use this choice for future filings" %}</label>
                 </div>
@@ -222,13 +223,17 @@
                            type="checkbox"
                            name="ai_opt_out"
                            value="yes"
+                           disabled
                            id="ai-opt-out"
                            data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
                            {% if ai_opted_out %}checked{% endif %} />
                     <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
                 </div>
                 {% if awaiting_confirmation and not preparation_job %}
-                    <button type="button" class="btn btn-primary" id="continue-to-analysis">{% translate "Confirm information" %}</button>
+                    <button type="button"
+                            class="btn btn-primary"
+                            disabled
+                            id="continue-to-analysis">{% translate "Confirm information" %}</button>
                 {% else %}
                     <a class="btn btn-primary {% if not has_lead_document or extraction_wait_seconds %}disabled{% endif %}" id="continue-to-analysis" data-continue-url="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}" {% if not has_lead_document or extraction_wait_seconds %}aria-disabled="true" tabindex="-1"{% else %}href="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}"{% endif %}>{% translate "Confirm information" %} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
                 {% endif %}

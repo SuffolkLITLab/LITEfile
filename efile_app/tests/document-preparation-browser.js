@@ -53,7 +53,31 @@ async function main() {
             fullPage: true
         });
     try {
-        await page.goto(config.baseUrl + config.uploadUrl);
+        let releaseScript;
+        const scriptReady = new Promise(resolve => {
+            releaseScript = resolve;
+        });
+        await page.route(/\/upload-documents(?:\.[a-f0-9]+)?\.js(?:\?|$)/, async route => {
+            await scriptReady;
+            await route.continue();
+        }, {
+            times: 1
+        });
+        const opening = page.goto(config.baseUrl + config.uploadUrl);
+        const initialChoice = page.locator("#ai-opt-out");
+        const remember = page.locator("#ai-remember-choice");
+        try {
+            await initialChoice.waitFor({
+                state: "attached"
+            });
+            assert.equal(await initialChoice.isDisabled(), true);
+            assert.equal(await remember.isDisabled(), true);
+        } finally {
+            releaseScript();
+            await opening;
+        }
+        assert.equal(await initialChoice.isEnabled(), true);
+        assert.equal(await remember.isEnabled(), true);
         await page.locator("#documents-input").setInputFiles([...config.files].reverse());
         await screenshot("01-upload-selection.png");
         const mainDialog = page.getByRole("dialog", {
