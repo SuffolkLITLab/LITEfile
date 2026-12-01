@@ -3,6 +3,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from bs4 import BeautifulSoup
+from django.conf import settings
 from django.urls import reverse
 
 from efile.models import FilingDocument, FilingDraft, FilingParty
@@ -14,6 +15,12 @@ PARTY_TYPES = [
     {"code": "PET", "name": "Petitioner", "address_required": False},
     {"code": "RESP", "name": "Respondent", "address_required": False},
 ]
+
+
+@pytest.fixture(autouse=True)
+def _stub_party_types(monkeypatch):
+    monkeypatch.setattr("efile.services.people.get_party_types", lambda *args, **kwargs: PARTY_TYPES)
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda *args, **kwargs: PARTY_TYPES)
 
 
 def _back_href(response) -> str:
@@ -51,7 +58,16 @@ def _setup_signed_in_draft(
         docket_number="2026-L-0001" if existing_case == ExistingCase.EXISTING else "",
         case_title="Doe v. Roe" if existing_case == ExistingCase.EXISTING else "",
         existing_case_snapshot=(
-            {"status": "loaded", "confirmed": True, "parties": []} if existing_case == ExistingCase.EXISTING else {}
+            {
+                "status": "loaded",
+                "confirmed": True,
+                "court": "cook:law1",
+                "tracking_id": "case-track-1",
+                "source_environment": settings.EFSP_URL,
+                "parties": [],
+            }
+            if existing_case == ExistingCase.EXISTING
+            else {}
         ),
         selected_payment_account_id="pay-1",
         selected_payment_account_name="Visa",
@@ -133,32 +149,55 @@ def test_new_case_back_buttons_walk_all_the_way_to_start(client, django_user_mod
 
 
 @pytest.mark.django_db
-def test_existing_case_document_checklist_back_goes_to_case_confirmation(client, django_user_model):
-    _setup_signed_in_draft(
+def test_existing_case_back_buttons_walk_all_the_way_non_destructively(client, django_user_model):
+    draft = _setup_signed_in_draft(
         client, django_user_model, username="existing_case_walker", existing_case=ExistingCase.EXISTING
     )
 
+    expected_steps = [
+        "case_review",
+        "payment",
+        "service",
+        "parties",
+        "organize_documents",
+        "document_checklist",
+        "case_confirmation",
+        "extraction_review",
+        "upload_documents",
+        "filing_path",
+        "efile_options",
+    ]
+    current_url = reverse(expected_steps[0], kwargs={"jurisdiction": "illinois"})
+
     with (
+        patch("efile.views.parties.get_party_types", return_value=PARTY_TYPES),
+        patch("efile.views.organize_documents.draft_unavailable_message", return_value=""),
         patch("efile.views.document_checklist.draft_unavailable_message", return_value=""),
+        patch("efile.views.service_contacts.draft_unavailable_message", return_value=""),
         patch("efile.views.case_confirmation.draft_unavailable_message", return_value=""),
-        patch("efile.views.case_confirmation.import_ready", return_value=True),
+        patch("efile.views.extraction_review.prepare_document_review", return_value=None),
     ):
-        checklist = client.get(reverse("document_checklist", kwargs={"jurisdiction": "illinois"}))
-        assert checklist.status_code == 200
-        back = _back_href(checklist)
-        assert urlsplit(back).path == reverse("case_confirmation", kwargs={"jurisdiction": "illinois"})
-        confirmation = client.get(back)
-        assert confirmation.status_code == 200
+        for index, step_name in enumerate(expected_steps[:-1]):
+            response = client.get(current_url)
+            assert response.status_code == 200, f"Step {step_name} returned {response.status_code}"
+            next_back = _back_href(response)
+            expected_next_path = reverse(expected_steps[index + 1], kwargs={"jurisdiction": "illinois"})
+            assert urlsplit(next_back).path == expected_next_path
+            current_url = next_back
+
+        final_response = client.get(current_url)
+        assert final_response.status_code == 200
+
+    # Walking back must not clear the confirmed court case.
+    draft.refresh_from_db()
+    assert draft.previous_case_id == "case-track-1"
+    assert draft.docket_number == "2026-L-0001"
 
 
 @pytest.mark.django_db
-def test_service_back_skips_incomplete_party_details_and_stale_case_questions(client, django_user_model):
+def test_service_back_skips_incomplete_party_details(client, django_user_model):
     draft = _setup_signed_in_draft(
-        client,
-        django_user_model,
-        username="service_back_user",
-        existing_case=ExistingCase.NEW,
-        supplemental_fields={"_case_questions_required": True, "_filing_path_source": "question"},
+        client, django_user_model, username="service_back_user", existing_case=ExistingCase.NEW
     )
     # Add an incomplete party so PARTY_DETAILS appears in get_visible_workflow.
     FilingParty.objects.create(draft=draft, role="other", first_name="Alex", last_name="", party_type="")
@@ -177,15 +216,47 @@ def test_service_back_skips_incomplete_party_details_and_stale_case_questions(cl
 
 
 @pytest.mark.django_db
+def test_service_back_clears_stale_case_questions_flag_and_reaches_parties(client, django_user_model):
+    draft = _setup_signed_in_draft(
+        client,
+        django_user_model,
+        username="service_stale_questions_user",
+        existing_case=ExistingCase.NEW,
+        supplemental_fields={"_case_questions_required": True, "_filing_path_source": "question"},
+    )
+
+    with (
+        patch("efile.views.service_contacts.draft_unavailable_message", return_value=""),
+        patch("efile.views.parties.get_party_types", return_value=PARTY_TYPES),
+        patch("efile.services.appeals.is_new_appeal", return_value=False),
+    ):
+        service_page = client.get(reverse("service", kwargs={"jurisdiction": "illinois"}))
+        assert service_page.status_code == 200
+        back = _back_href(service_page)
+        assert urlsplit(back).path == reverse("case_questions", kwargs={"jurisdiction": "illinois"})
+        assert "back=1" in back
+        response = client.get(back, follow=True)
+        assert response.status_code == 200
+        assert urlsplit(response.redirect_chain[-1][0]).path == reverse("parties", kwargs={"jurisdiction": "illinois"})
+        draft.refresh_from_db()
+        assert draft.supplemental_fields["_case_questions_required"] is False
+
+
+@pytest.mark.django_db
 def test_service_back_goes_to_case_questions_when_required(client, django_user_model):
     draft = _setup_signed_in_draft(
-        client, django_user_model, username="service_questions_user", existing_case=ExistingCase.NEW
+        client,
+        django_user_model,
+        username="service_questions_user",
+        existing_case=ExistingCase.NEW,
+        supplemental_fields={"_case_questions_required": True, "_filing_path_source": "question"},
     )
     draft.documents.update(filing_requires_amount_in_controversy=True)
 
     with (
         patch("efile.views.service_contacts.draft_unavailable_message", return_value=""),
         patch("efile.views.parties.get_party_types", return_value=PARTY_TYPES),
+        patch("efile.services.appeals.is_new_appeal", return_value=False),
     ):
         service_page = client.get(reverse("service", kwargs={"jurisdiction": "illinois"}))
         assert service_page.status_code == 200
@@ -200,20 +271,35 @@ def test_service_back_goes_to_case_questions_when_required(client, django_user_m
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("view_name", ["document_checklist", "case_lookup", "payment"])
+@pytest.mark.parametrize("view_name", ["document_checklist", "case_confirmation", "payment"])
 def test_review_detour_back_button_returns_to_review(client, django_user_model, view_name):
-    existing_case = ExistingCase.EXISTING if view_name == "case_lookup" else ExistingCase.NEW
-    draft = _setup_signed_in_draft(
-        client, django_user_model, username=f"detour_{view_name}", existing_case=existing_case
-    )
-    if view_name == "case_lookup":
-        draft.previous_case_id = ""
-        draft.docket_number = ""
-        draft.save(update_fields=["previous_case_id", "docket_number"])
+    existing_case = ExistingCase.EXISTING if view_name == "case_confirmation" else ExistingCase.NEW
+    _setup_signed_in_draft(client, django_user_model, username=f"detour_{view_name}", existing_case=existing_case)
 
-    with patch("efile.views.document_checklist.draft_unavailable_message", return_value=""):
+    with (
+        patch("efile.views.document_checklist.draft_unavailable_message", return_value=""),
+        patch("efile.views.case_confirmation.draft_unavailable_message", return_value=""),
+    ):
         url = reverse(view_name, kwargs={"jurisdiction": "illinois"}) + "?return_to=review"
         response = client.get(url)
         assert response.status_code == 200
         back = _back_href(response)
         assert urlsplit(back).path == reverse("case_review", kwargs={"jurisdiction": "illinois"})
+
+
+@pytest.mark.django_db
+def test_unconfirmed_case_lookup_review_detour_back_goes_to_extraction_review(client, django_user_model):
+    draft = _setup_signed_in_draft(
+        client, django_user_model, username="detour_unconfirmed_lookup", existing_case=ExistingCase.EXISTING
+    )
+    draft.previous_case_id = ""
+    draft.docket_number = ""
+    draft.existing_case_snapshot = {}
+    draft.save(update_fields=["previous_case_id", "docket_number", "existing_case_snapshot"])
+
+    url = reverse("case_lookup", kwargs={"jurisdiction": "illinois"}) + "?return_to=review"
+    response = client.get(url)
+    assert response.status_code == 200
+    back = _back_href(response)
+    assert urlsplit(back).path == reverse("extraction_review", kwargs={"jurisdiction": "illinois"})
+    assert "return_to=review" in back

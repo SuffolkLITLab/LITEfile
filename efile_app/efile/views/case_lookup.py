@@ -11,6 +11,7 @@ from efile.services.court_selection import fetch_courts
 from efile.services.current_drafts import ensure_current_draft
 from efile.services.docket_courts import infer_massachusetts_court
 from efile.services.drafts import draft_snapshot, write_case_data
+from efile.services.existing_cases import import_ready
 from efile.workflow import (
     ExistingCase,
     WorkflowStepKey,
@@ -89,6 +90,7 @@ def case_lookup(request, jurisdiction):
         "is_logged_in": True,
         "filing_draft": draft_snapshot(draft),
         "return_to": return_target(request),
+        "can_return_to_review": import_ready(draft),
         "guessed_court": (draft.extracted_guesses or {}).get("court", ""),
         "selected_court_code": draft.court_code,
         "docket_number": draft.docket_number or (draft.extracted_guesses or {}).get("docket number", ""),
