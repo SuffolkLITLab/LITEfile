@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods
 
 from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import DocumentExtraction, DocumentPreparationJob, FilingDocument, FilingDraft
+from efile.services.analytics import record_event
 from efile.services.current_drafts import ensure_current_draft, get_current_draft
 from efile.services.document_extractions import (
     EXTRACTION_WAIT_LIMIT,
@@ -181,6 +182,8 @@ def upload_documents(request, jurisdiction):
                 )
                 if start_reading:
                     queue_document_extraction(lead)
+            if opted_out:
+                record_event(draft, "ai_opted_out")
             return JsonResponse(
                 {
                     "success": True,
@@ -241,6 +244,8 @@ def upload_documents(request, jurisdiction):
             if draft.ai_assistance_opted_out != opted_out:
                 draft.ai_assistance_opted_out = opted_out
                 draft.save(update_fields=["ai_assistance_opted_out", "updated_at"])
+        if draft.ai_assistance_opted_out:
+            record_event(draft, "ai_opted_out")
         try:
             if settings.DOCUMENT_PREPARATION_ASYNC:
                 job = enqueue_preparation(

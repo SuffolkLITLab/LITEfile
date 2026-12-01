@@ -23,6 +23,8 @@ remains the technical reference.
 | `transmitted` | Once per draft with confirmed delivery to the filing service | Delivery is not court acceptance |
 | `submission_error` | Confirmed pre-call failure/API rejection per operation | Ambiguous outcomes are excluded; absence does not establish success |
 | `document_uploaded` | Once per document row, with preparation/form-field dimensions | Replacements/documents are not unique legal forms |
+| `ai_opted_out` | Once per draft observed with AI off, including a remembered preference | Contributors count local accounts; changing back does not erase an observation |
+| `document_filing_transmitted` | Once per transmitted document, using its own filing code and lead/supporting role | Separate from filing-ID outcomes; no document names are collected |
 | `documents_transmitted` | Document rows in confirmed transmissions | Not a count of distinct form types |
 | `pages_transmitted` | Pages when every document's extraction page count is known | Omitted when incomplete; not zero-page filing |
 | `guided_forms_transmitted` | Transmitted documents with an interview-supplied form name | Excludes forms removed before sending |
@@ -40,7 +42,8 @@ can have accounts in different jurisdictions; an account can file for others.
 Only submitted LITEfile drafts contribute observed court outcomes.
 
 Detailed monthly reports give independent breakdowns for configured case type,
-filing code, court, filer side, attorney representation, filing for self/someone
+court case category/type codes, payment account type code, filer party role code,
+AI preference, document role, filing code, court, filer side, attorney representation, filing for self/someone
 else, waiver use, interview source, workflow step, categorized return reason,
 five-digit filer ZIP, preparation outcome, original PDF form fields and
 first/2–5/6+ transmission frequency. They do not combine ZIP and case details
@@ -52,6 +55,18 @@ a represented party, `no` for a new-case filer selecting themselves, and can be
 `unknown` for an existing case without an attorney association. Missing association
 is not evidence of no lawyer. Unfamiliar configured case types use
 `other_or_unknown`; interview sources are limited to deployment-owned keys.
+
+AI preference is the setting at the event, not evidence that extraction succeeded.
+Use the `ai_opted_out` metric's contributing accounts to count local accounts
+observed opting out during that period; do not add contributor counts across
+periods or filing kinds. The `transmitted` AI preference breakdown describes the
+choice at submission. Codes are stored without their free-text display labels.
+
+Return categories currently come from keyword matching of clerk comments. They
+are **not** the standardized reasons selected by clerks. The current proxy
+filing-detail schema does not expose that separate reason; collecting it requires
+an upstream structured field or callback integration. Missing reasons must not be
+inferred from the filing status or reported as standardized codes.
 
 ## Coverage, privacy and suppression
 
