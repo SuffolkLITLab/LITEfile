@@ -60,13 +60,23 @@ def feedback(request, jurisdiction):
     form = FeedbackForm(request.POST if request.method == "POST" else None, initial=initial)
     status = 200
     if request.method == "POST" and form.is_valid():
+        retry_token = initial["token"]
         try:
-            receipt = signing.loads(form.cleaned_data["token"], salt=SIGNING_SALT, max_age=86400)
+            # Validate ownership before refreshing an expired receipt. Keep
+            # its nonce so a delayed retry of saved feedback stays idempotent.
+            receipt = signing.loads(form.cleaned_data["token"], salt=SIGNING_SALT)
             if receipt["user"] != request.user.pk or receipt["jurisdiction"] != jurisdiction:
                 raise signing.BadSignature
             nonce = uuid.UUID(receipt["nonce"])
+            retry_token = signing.dumps(receipt, salt=SIGNING_SALT)
+            signing.loads(form.cleaned_data["token"], salt=SIGNING_SALT, max_age=86400)
         except (signing.BadSignature, KeyError, ValueError, TypeError):
-            form.add_error(None, _("This feedback form expired. Reload the page and try again."))
+            retry_data = request.POST.copy()
+            retry_data["token"] = retry_token
+            form = FeedbackForm(retry_data)
+            form.add_error(
+                None, _("We refreshed this feedback form. Your answers are still here. Review them and send again.")
+            )
             status = 400
         else:
             with transaction.atomic():

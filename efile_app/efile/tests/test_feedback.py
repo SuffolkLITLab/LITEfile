@@ -2,8 +2,10 @@
 
 import uuid
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
+from django.core import signing
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -11,6 +13,7 @@ from django_otp.plugins.otp_totp.models import TOTPDevice
 
 from efile.models import FilingDraft, StaffAudit, StaffRoleGrant, UserFeedback
 from efile.services.privacy import create_request, preview
+from efile.views.feedback import SIGNING_SALT
 
 pytestmark = pytest.mark.django_db
 
@@ -100,6 +103,45 @@ def test_rate_limit_preserves_comment_but_allows_duplicate_receipt(client, user)
     assert client.post(feedback_url(), first).status_code == 302
     UserFeedback.objects.update(created_at=timezone.now() - timedelta(hours=2))
     assert client.post(feedback_url(), form_data(client)).status_code == 302
+
+
+@pytest.mark.parametrize("already_sent", [False, True])
+def test_expired_feedback_preserves_answers_and_receipt_for_retry(client, user, already_sent):
+    data = form_data(client, comment="Please keep my feedback", rating=2, page="case_review")
+    receipt = signing.loads(data["token"], salt=SIGNING_SALT)
+    if already_sent:
+        assert client.post(feedback_url(), data).status_code == 302
+    old_timestamp = signing.b62_encode(int(timezone.now().timestamp()) - 90000)
+    with patch.object(signing.TimestampSigner, "timestamp", return_value=old_timestamp):
+        data["token"] = signing.dumps(receipt, salt=SIGNING_SALT)
+    response = client.post(feedback_url(), data)
+    assert response.status_code == 400
+    assert UserFeedback.objects.count() == int(already_sent)
+    form = response.context["form"]
+    assert form["comment"].value() == data["comment"]
+    assert form["rating"].value() == "2"
+    assert form["page"].value() == "case_review"
+    data["token"] = form["token"].value()
+    assert signing.loads(data["token"], salt=SIGNING_SALT, max_age=86400) == receipt
+    for _ in range(2):
+        assert client.post(feedback_url(), data).status_code == 302
+    assert UserFeedback.objects.count() == 1
+    assert UserFeedback.objects.get().comment == "Please keep my feedback"
+
+
+def test_invalid_feedback_receipt_refreshes_without_saving_or_reusing_another_account(client, user, django_user_model):
+    other = django_user_model.objects.create_user(username="other-feedback", tyler_jurisdiction="illinois")
+    foreign_receipt = {"user": other.pk, "jurisdiction": "illinois", "nonce": str(uuid.uuid4())}
+    data = form_data(client, token=signing.dumps(foreign_receipt, salt=SIGNING_SALT))
+    response = client.post(feedback_url(), data)
+    assert response.status_code == 400
+    assert not UserFeedback.objects.exists()
+    data["token"] = response.context["form"]["token"].value()
+    new_receipt = signing.loads(data["token"], salt=SIGNING_SALT)
+    assert new_receipt["user"] == user.pk
+    assert new_receipt["nonce"] != foreign_receipt["nonce"]
+    assert client.post(feedback_url(), data).status_code == 302
+    assert UserFeedback.objects.get().user == user
 
 
 def test_staff_inbox_scopes_escapes_and_marks_reviewed_once(user, django_user_model):
