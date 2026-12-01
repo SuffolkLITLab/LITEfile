@@ -224,6 +224,10 @@ def _has_case_questions(draft: Any | None) -> bool:
     explicit = _draft_value(draft, "case_questions_required", None)
     if explicit is not None:
         return bool(explicit)
+    if getattr(draft, "pk", None) is not None and hasattr(draft, "jurisdiction"):
+        from efile.services.people import get_case_questions, needs_amount_in_controversy
+
+        return bool(get_case_questions(draft) or needs_amount_in_controversy(draft))
     return bool((_draft_value(draft, "supplemental_fields", {}) or {}).get("_case_questions_required"))
 
 
@@ -280,9 +284,20 @@ def get_step_index(
 def get_previous_step(step_key: WorkflowStepKey | str, draft: Any | None = None) -> WorkflowStep | None:
     workflow = get_visible_workflow(draft, current_step=step_key)
     index = get_step_index(step_key, draft)
-    if index == 0:
-        return None
-    return workflow[index - 1]
+    while index > 0:
+        index -= 1
+        step = workflow[index]
+        # Person details is a per-party sub-screen (/party-details/?party=<id>)
+        # reached from the party list; Back from later screens returns to the
+        # party list rather than a bare /party-details/ URL.
+        # Your information is auto-skipped when account contact details are
+        # already complete and is always editable from the People screen's
+        # "Edit your contact information" link, so Back from People goes
+        # straight to Organize documents.
+        if step.key in {WorkflowStepKey.PARTY_DETAILS, WorkflowStepKey.YOUR_INFORMATION}:
+            continue
+        return step
+    return None
 
 
 def get_next_step(step_key: WorkflowStepKey | str, draft: Any | None = None) -> WorkflowStep | None:
