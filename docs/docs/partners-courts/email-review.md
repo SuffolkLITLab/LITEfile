@@ -70,11 +70,13 @@ Jinja2. The server expands these built-in Python `string.Template` values:
 `$tracker_url` (a sign-in-safe tracker link), `$help_line` (court-specific
 contact with fallback), and `$waiver_line` (a fixed optional **request**
 notice, not waiver approval). `$$` represents a literal dollar sign.
-With `format: html`, write the body as Markdown. Use `|-` in YAML to keep
+Write notification bodies as Markdown for both HTML and plain-text delivery. Use `|-` in YAML to keep
 line breaks. Use `**bold**` for labels, start each bullet with `- `, and
 write links as `[link text](https://example.org)`. A bare `$tracker_url`
-becomes “View filing status and next steps”. Subjects and `plain_text`
-bodies use the text as written. Case details, court contacts and optional
+becomes “View filing status and next steps” in HTML and the full URL in
+plain text. Plain-text email uses readable bullets and numbers, removes
+emphasis markers, and includes the destination after each link label.
+Subjects use the text as written. Case details, court contacts and optional
 paragraphs are inserted as literal text. A list item containing only an
 optional placeholder disappears when its value is empty. Write proxy conditions
 outside code spans and code blocks. Put each directive on its own line when

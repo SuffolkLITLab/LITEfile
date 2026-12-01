@@ -67,11 +67,61 @@ def _delivery_condition(state, start, end, silent):
         # This standalone directive is repository-owned proxy code. Jinjava
         # consumes it before delivery and needs its literal comparison operators.
         token.content = line + "\n"
+        token.map = [start, start + 1]
         state.line = start + 1
     return True
 
 
-def _markdown_body(template, values):
+def _inline_text(children):
+    parts = []
+    href = ""
+    label_start = 0
+    for token in children:
+        if token.type == "link_open":
+            href = token.attrGet("href") or ""
+            label_start = len(parts)
+        elif token.type == "link_close":
+            label = "".join(parts[label_start:])
+            if href and label not in {href, href.removeprefix("mailto:"), href.removeprefix("tel:")}:
+                parts.append((": " if label else "") + href)
+        elif token.type in {"softbreak", "hardbreak"}:
+            parts.append("\n")
+        elif token.type in {"text", "code_inline"}:
+            parts.append(token.content)
+    return "".join(parts)
+
+
+def _plain_body(tokens):
+    """Render message blocks for SMTP, retaining list order and link destinations."""
+    lines = []
+    lists = []
+    marker = ""
+    previous_end = 0
+    for block in tokens:
+        if block.type in {"ordered_list_open", "bullet_list_open"}:
+            lists.append(int(block.attrGet("start") or 1) if block.type == "ordered_list_open" else None)
+        elif block.type in {"ordered_list_close", "bullet_list_close"}:
+            lists.pop()
+        elif block.type == "list_item_open":
+            number = lists[-1]
+            marker = "• " if number is None else f"{number}. "
+            if number is not None:
+                lists[-1] = number + 1
+        elif block.type in {"inline", "code_block", "fence", "html_block", "hr"}:
+            if block.map and block.map[0] > previous_end and lines:
+                lines.append("")
+            content = _inline_text(block.children or []) if block.type == "inline" else block.content.rstrip("\n")
+            if block.type == "hr":
+                content = "—"
+            indent = "  " * len(lists)
+            prefix = indent[:-2] + marker if marker else indent
+            lines.append(prefix + content.replace("\n", "\n" + indent))
+            marker = ""
+            previous_end = block.map[1] if block.map else previous_end
+    return "\n".join(lines).strip()
+
+
+def render_message_body(template, values, *, plain_text=False):
     tracker_url = values["tracker_url"]
     parser = EmailMarkdown("commonmark", {"html": False, "breaks": True}).disable(["image", "text_join"])
 
@@ -91,8 +141,16 @@ def _markdown_body(template, values):
                 lines.append("")
         lines.append(line)
     tokens = parser.parse("\n".join(lines))
-    text_values = {key: escape(value, quote=False).replace("\n", "<br>") for key, value in values.items()}
-    tracker_link = f'<a href="{escape(tracker_url)}" style="{_LINK_STYLE}">View filing status and next steps</a>'
+    text_values = (
+        values
+        if plain_text
+        else {key: escape(value, quote=False).replace("\n", "<br>") for key, value in values.items()}
+    )
+    bare_tracker = (
+        tracker_url
+        if plain_text
+        else f'<a href="{escape(tracker_url)}" style="{_LINK_STYLE}">View filing status and next steps</a>'
+    )
     for block in tokens:
         if block.type in {"code_block", "fence"}:
             block.content = Template(block.content).safe_substitute(values)
@@ -112,15 +170,18 @@ def _markdown_body(template, values):
             elif token.type == "text":
                 # Insert values only in text nodes, after Markdown has parsed
                 # the template. Keep quotes in proxy-owned Jinjava conditions.
-                token.type = "html_inline"
-                token.content = Template(escape(token.content, quote=False)).safe_substitute(
-                    text_values, tracker_url=escape(tracker_url, quote=False) if inside_link else tracker_link
+                source = token.content
+                if not plain_text:
+                    token.type = "html_inline"
+                    source = escape(source, quote=False)
+                token.content = Template(source).safe_substitute(
+                    text_values, tracker_url=text_values["tracker_url"] if inside_link else bare_tracker
                 )
                 if index == 0 or children[index - 1].type in {"softbreak", "hardbreak"}:
-                    token.content = token.content.removeprefix("<br>")
+                    token.content = token.content.removeprefix("\n" if plain_text else "<br>")
             elif token.type == "code_inline":
                 token.content = Template(token.content).safe_substitute(values)
-    return parser.renderer.render(tokens, parser.options, {})
+    return _plain_body(tokens) if plain_text else parser.renderer.render(tokens, parser.options, {})
 
 
 def render_notification_email(field, template, values, timing=None):
@@ -134,7 +195,7 @@ def render_notification_email(field, template, values, timing=None):
         "rejected_contents": "returned",
     }.get(field)
     progress = _progress(status, timing) if status else _neutral_progress(timing)
-    safe_body = mark_safe(_markdown_body(template, values))  # nosec
+    safe_body = mark_safe(render_message_body(template, values))  # nosec
     safe_progress = mark_safe(progress)  # nosec
     return render_to_string(
         "efile/emails/filing_notification.html",

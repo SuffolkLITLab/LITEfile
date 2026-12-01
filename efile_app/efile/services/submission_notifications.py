@@ -8,7 +8,7 @@ from django.urls import reverse
 
 from efile.services.fee_quotes import WAIVER_ACCOUNT_TYPE
 from efile.services.filings import court_contact
-from efile.services.notification_email_html import render_notification_email
+from efile.services.notification_email_html import render_message_body, render_notification_email
 from efile.services.waiver_documents import has_waiver_document
 
 PROXY_EMAIL_FIELDS_REQUIRED = (
@@ -86,15 +86,17 @@ def submission_email_fields(request, draft, jurisdiction, config=None):
             key: {name: _template_value(value) for name, value in item.items()} if isinstance(item, dict) else item
             for key, item in timing.items()
         }
-    return {
-        field: (
-            render_notification_email(field, templates[field], values, timing)
-            if html_email and field.endswith("_contents")
-            else Template(templates[field]).safe_substitute(values).strip()
-        )
-        for field in PROXY_EMAIL_FIELDS
-        if field in templates
-    }
+    fields = {}
+    for field in PROXY_EMAIL_FIELDS:
+        if field not in templates:
+            continue
+        if not field.endswith("_contents"):
+            fields[field] = Template(templates[field]).safe_substitute(values).strip()
+        elif html_email:
+            fields[field] = render_notification_email(field, templates[field], values, timing)
+        else:
+            fields[field] = render_message_body(templates[field], values, plain_text=True)
+    return fields
 
 
 def _template_value(value):

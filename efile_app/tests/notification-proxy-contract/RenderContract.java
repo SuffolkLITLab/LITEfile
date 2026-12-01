@@ -12,7 +12,8 @@ import java.util.Map;
  */
 public class RenderContract {
   private static final ObjectMapper JSON = new ObjectMapper();
-  private record Payload(Map<String, String> fields, String subject_probe, String markdown_probe) {}
+  private record Payload(Map<String, String> fields, String subject_probe, String markdown_probe,
+                         String plain_probe, Map<String, String> plain_bodies) {}
   private static final List<String> EMAIL_FIELDS =
       List.of(
           "email_confirmation_subject",
@@ -118,6 +119,28 @@ public class RenderContract {
       }
     }
 
+    if (payload.plain_probe() != null) {
+      Map<String, String> branches = Map.of(
+          "Returned", "• Read the notice. • Call the clerk.", "Pending", "1. Keep your $5 receipt.");
+      for (var branch : branches.entrySet()) {
+        String rendered = jinjava.render(payload.plain_probe(), Map.of("status", branch.getKey()));
+        if (!rendered.strip().replaceAll("\\s+", " ").equals("Before " + branch.getValue() + " After")) {
+          throw new AssertionError("Incorrect SMTP branch for " + branch.getKey() + ": " + rendered);
+        }
+      }
+    }
+    Map<String, String> plainBodies = new LinkedHashMap<>();
+    if (payload.plain_bodies() != null) {
+      for (var entry : payload.plain_bodies().entrySet()) {
+        String rendered = jinjava.render(entry.getValue(), context).strip();
+        if (rendered.startsWith("<!DOCTYPE") || rendered.contains("{{ envelope_id")
+            || rendered.contains("{%") || !rendered.contains("/submissions/6b0f2a8e-6d0c-4f1e-9a51-0c2b9f3c1a7d/")) {
+          throw new AssertionError("Incorrect SMTP delivery for " + entry.getKey());
+        }
+        plainBodies.put(entry.getKey(), rendered);
+      }
+    }
+
     String neutralBody = fields.get("neutral_contents");
     Map<String, String> returnedOutputs = new LinkedHashMap<>();
     for (String status : List.of("returned", "Returned for changes", "Returned to filer")) {
@@ -172,6 +195,7 @@ public class RenderContract {
             "subject_pass_through_probe",
                 Map.of("passed_through", subjectProbe, "body_renderer_example", bodyRenderedFromProbe),
             "rendered_bodies", renderedBodies,
+            "plain_bodies", plainBodies,
             "returned_status_outputs", returnedOutputs,
             "unknown_status_output", unknown,
             "pending_status_outputs", pendingOutputs,

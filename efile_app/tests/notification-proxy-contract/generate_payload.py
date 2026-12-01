@@ -18,7 +18,7 @@ django.setup()
 
 from django.test import RequestFactory  # noqa: E402
 
-from efile.services.notification_email_html import _markdown_body  # noqa: E402
+from efile.services.notification_email_html import render_message_body  # noqa: E402
 from efile.services.submission_notifications import (  # noqa: E402
     PROXY_EMAIL_FIELDS_REQUIRED,
     submission_email_fields,
@@ -60,21 +60,26 @@ def main() -> None:
         return_value={"name": "{{name}}", "url": "https://help.example.test/{{status}}"},
     ):
         fields = submission_email_fields(request, draft, args.jurisdiction, config)
+        config["submission_notifications"]["format"] = "plain_text"
+        plain_fields = submission_email_fields(request, draft, args.jurisdiction, config)
 
     # Delivery renders the four subject/body pairs. Some states also set a sender.
     fields.pop("from_email", None)
     if set(fields) != set(PROXY_EMAIL_FIELDS_REQUIRED):
         raise SystemExit(f"Expected proxy fields {sorted(PROXY_EMAIL_FIELDS_REQUIRED)}, got {sorted(fields)}")
     args.output.parent.mkdir(parents=True, exist_ok=True)
+    probe_template = (
+        'Before\n{% if status|lower == "returned" %}\n'
+        "- **Read** the notice.\n- $waiver_line\n{% else %}\n1. Keep your $$5 receipt.\n{% endif %}\nAfter"
+    )
+    probe_values = {"waiver_line": "\nCall the clerk.", "tracker_url": "https://example.test/"}
     payload = {
         "fields": fields,
         # Subjects are passed to the provider verbatim, while bodies are rendered.
         "subject_probe": "Filing update {{ status }}",
-        "markdown_probe": _markdown_body(
-            'Before\n{% if status|lower == "returned" %}\n'
-            "- **Read** the notice.\n- $waiver_line\n{% else %}\n1. Keep your $$5 receipt.\n{% endif %}\nAfter",
-            {"waiver_line": "\nCall the clerk.", "tracker_url": "https://example.test/"},
-        ),
+        "markdown_probe": render_message_body(probe_template, probe_values),
+        "plain_probe": render_message_body(probe_template, probe_values, plain_text=True),
+        "plain_bodies": {key: body for key, body in plain_fields.items() if key.endswith("_contents")},
     }
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(fields)} proxy fields to {args.output}")
