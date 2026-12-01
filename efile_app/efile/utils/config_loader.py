@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 from django.conf import settings
 from django.core.exceptions import SuspiciousOperation
+from django.utils.translation import gettext
 
 logger = logging.getLogger(__name__)
 
@@ -143,8 +144,18 @@ class JurisdictionConfigLoader:
         return self.load_jurisdiction_config(jurisdiction)["jurisdiction"]
 
     def get_upload_disclaimers(self, jurisdiction):
-        """Statewide advance notices; independent of court selection and acceptance."""
-        return deepcopy(self.load_jurisdiction_config(jurisdiction).get("upload_disclaimers") or [])
+        """Statewide advance notices; independent of court selection and acceptance.
+
+        A state that sets ``typical_filing_limit_mb`` gets a file size notice
+        after its configured ones. It only informs the filer: the court proxy
+        applies each court's own limits.
+        """
+        config = self.load_jurisdiction_config(jurisdiction)
+        notices = deepcopy(config.get("upload_disclaimers") or [])
+        if limit := config.get("typical_filing_limit_mb"):
+            text = gettext("Most courts limit the total size of one filing to %(limit)s MB.")
+            notices.append({"name": gettext("File size"), "text": text % {"limit": limit}})
+        return notices
 
     def document_checklists_enabled(self, jurisdiction):
         """Whether this jurisdiction currently offers checklists and filing plans."""

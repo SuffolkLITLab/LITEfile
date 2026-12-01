@@ -414,6 +414,23 @@ three states are saved in
 State configuration changes refresh the cached state settings on the next
 request.
 
+## Filing size notice
+
+Set `typical_filing_limit_mb` to the total size most of the state's courts accept
+in one filing:
+
+```yaml
+typical_filing_limit_mb: 35
+```
+
+The upload notices then end with "Most courts limit the total size of one filing
+to 35 MB." Leave the key out to show no size notice.
+
+This setting only informs filers. The court's filing service applies each court's
+own limits when it calculates fees and when a filing is submitted, so a court with
+a different limit needs no setting. Check the value against current court
+policies before you change it.
+
 ## Temporarily disable filing
 
 Add `filing_availability` under a court's `court_specific_requirements` entry to

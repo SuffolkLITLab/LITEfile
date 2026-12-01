@@ -2599,6 +2599,11 @@ fee_waiver:
       description: "You may get a partial reduction in fees above 125%. The court also looks at your assets."
   document_guidance: "Include your waiver form or order. An Illinois waiver order usually lasts 12 months. If it is from another court, you may need to show a copy."
 
+# Shown with the upload notices as the total size most courts accept in one filing.
+# From court policies on the Tyler test server, 2026-11-30: all but DuPage ECF4 (50
+# MB).
+typical_filing_limit_mb: 150
+
 # Standard statewide notices shown before court selection.
 # Source: https://efile-test.suffolklitlab.org/jurisdictions/illinois/codes/courts/adams/disclaimer_requirements
 # Retrieved 2026-09-29; also matched Cook, DuPage, Lake, and Will.
@@ -2611,5 +2616,3 @@ upload_disclaimers:
   - name: Supreme Court Rule 138
     text: |-
       For civil cases, Supreme Court Rule 138 requires you to redact Personal Identity Information (except the last 4 digits) in all documents and attachments or file them in conjunction with a "Notice of Confidential Information Within Court Filing" Form. Personal Identity Information includes Taxpayer Identification Numbers, Driver’s License Numbers, Financial Account Numbers, Debit/Credit Card Numbers, and any other information as provided by court order or local rule.
-  - name: File size
-    text: Most courts limit the total size of one filing to 50 MB.
