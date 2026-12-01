@@ -2,6 +2,7 @@
 {% block staff_content %}
     <p>Reporting timezone: UTC. Collection enabled: {{ collecting|yesno:"Yes,No" }}. First retained coverage: {{ health.first_counter|default:"No collected data" }}. Latest update: {{ health.freshness|default:"None" }}. Pending events: {{ health.pending }}.</p>
     <p>Successful transmissions measure delivery to the filing service. Court accepted and returned metrics are recorded when a filer loads current court status. Contributors count local accounts, not unique people. Case types use configured categories; unmatched types are grouped as other or unknown.</p>
+    <p>AI preference describes each event, not whether extraction succeeded. AI opted out counts each filing once if opting out was observed; contributing accounts are deduplicated within each reporting cell. Document filing transmitted counts each document by its own filing code. Court return categories are inferred from comments, not standardized clerk-selected reasons.</p>
     <p>Small cohorts suppress the whole requested breakdown and period, including its subtotals and rare labels. Detailed breakdowns require complete UTC calendar months.</p>
     <form method="get">{{ form.as_p }}<button type="submit">View report</button>{% if export_enabled %}<button type="submit" name="format" value="csv">Download CSV</button>{% endif %}</form>
     <table>

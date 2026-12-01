@@ -35,11 +35,19 @@ METRICS = frozenset(
         "documents_transmitted",
         "pages_transmitted",
         "guided_forms_transmitted",
+        "document_filing_transmitted",
+        "ai_opted_out",
     }
 )
 DIMENSIONS = frozenset(
     {
         "case_type",
+        "case_category_code",
+        "case_type_code",
+        "party_role",
+        "payment_account_type",
+        "ai_assistance",
+        "document_role",
         "filer_side",
         "filing_for",
         "zip_code",
@@ -83,12 +91,17 @@ def eligible(draft):
     )
 
 
-def attorney_dimension(draft, filer):
-    """Return a bounded answer only where the workflow establishes one."""
-    linked_party = draft.parties.filter(
+def linked_filer_party(draft):
+    """The roster row keeps the court role when a filer identifies themselves."""
+    return draft.parties.filter(
         source__in=("court", "added"),
         is_self=True,
     ).first()
+
+
+def attorney_dimension(draft, filer):
+    """Return a bounded answer only where the workflow establishes one."""
+    linked_party = linked_filer_party(draft)
     representation = ((linked_party or filer).representation or {}).get("status") if linked_party or filer else ""
     if representation == "represented":
         return "yes"
@@ -101,11 +114,23 @@ def attorney_dimension(draft, filer):
     return "unknown"
 
 
+CODE_PATTERN = re.compile(r"[A-Za-z0-9_.:/ -]{1,80}")
+CODE_DIMENSIONS = frozenset(
+    {"filing_type", "court", "case_category_code", "case_type_code", "party_role", "payment_account_type"}
+)
+
+
+def code_value(value):
+    """Codes only; never use the accompanying display name as a fallback."""
+    return value if isinstance(value, str) and CODE_PATTERN.fullmatch(value) else "unknown"
+
+
 def snapshot(draft, *, document=None):
     """All labels come from bounded configuration/enums, never supplied free text."""
     config = config_loader.load_jurisdiction_config(draft.jurisdiction)
     matched = _find_match(config.get("case_types", {}), draft.case_type_name)
     filer = draft.parties.filter(role="filer").first()
+    filing_party = linked_filer_party(draft) or filer
     side = (filer.party_side or side_for_party_type_name(filer.party_type_name)) if filer else ""
     zip_code = filer.zip_code.strip() if filer else ""
     # Frequency is as of this filing's transmission, so a filing's later
@@ -123,6 +148,11 @@ def snapshot(draft, *, document=None):
     interview_source = source if source in allowed_sources else "direct" if source == "direct" else "other_interview"
     data = {
         "case_type": matched[0] if matched else "other_or_unknown",
+        "case_category_code": code_value(draft.case_category_code),
+        "case_type_code": code_value(draft.case_type_code),
+        "party_role": code_value(filing_party.party_type if filing_party else ""),
+        "payment_account_type": code_value(draft.selected_payment_account_type),
+        "ai_assistance": "opted_out" if draft.ai_assistance_opted_out else "enabled",
         "filer_side": side if side in PartySide else "unknown",
         "filing_for": ("self" if filer.party_type else "someone_else") if filer else "unknown",
         "zip_code": zip_code[:5] if re.fullmatch(r"[0-9]{5}(?:-[0-9]{4})?", zip_code) else "unknown",
@@ -198,6 +228,8 @@ def record_event(draft, metric, *, operation="once", document=None, quantity=1, 
                 quantity=quantity,
                 extra_dimensions=extra_dimensions,
             )
+            if draft.ai_assistance_opted_out and metric != "ai_opted_out":
+                _queue_event(draft, "ai_opted_out", "once")
     except Exception:
         # Fixed message: exceptions can contain SQL parameters or case details.
         logger.error("Usage event could not be queued; collection is degraded")
@@ -226,6 +258,8 @@ def _validated(dimensions, jurisdiction, *, at_rollup=False):
         "has_attorney": {"yes", "no", "unknown"},
         "fee_waiver": {"submitted", "not_submitted", "unknown"},
         "rejection_reason": REJECTION_REASONS,
+        "ai_assistance": {"enabled", "opted_out"},
+        "document_role": {"lead", "supporting", "unknown"},
     }
     configured = {
         "case_type": (
@@ -240,8 +274,8 @@ def _validated(dimensions, jurisdiction, *, at_rollup=False):
             raise ValueError("Disallowed usage value")
         if dimension == "zip_code":
             valid = value == "unknown" or re.fullmatch(r"[0-9]{5}", value)
-        elif dimension in {"filing_type", "court"}:
-            valid = value == "unknown" or bool(re.fullmatch(r"[A-Za-z0-9_.:/ -]{1,80}", value))
+        elif dimension in CODE_DIMENSIONS:
+            valid = bool(CODE_PATTERN.fullmatch(value))
         elif dimension in configured:
             known, fallback = configured[dimension]
             valid = value in known or value == fallback
@@ -347,6 +381,16 @@ def record_transmission_details(draft):
         documents = list(draft.documents.select_related("extraction"))
         if documents:
             record_event(draft, "documents_transmitted", quantity=len(documents))
+        for document in documents:
+            record_event(
+                draft,
+                "document_filing_transmitted",
+                operation=f"document:{document.pk}",
+                extra_dimensions={
+                    "filing_type": code_value(document.filing_type_code),
+                    "document_role": document.role if document.role in {"lead", "supporting"} else "unknown",
+                },
+            )
         page_counts = [
             document.extraction.total_pages
             for document in documents

@@ -62,7 +62,13 @@ class ReportForm(forms.Form):
     dimension = forms.ChoiceField(
         choices=[
             ("all", "Total"),
-            ("case_type", "Case type"),
+            ("case_type", "Configured case type group"),
+            ("case_category_code", "Court case category code"),
+            ("case_type_code", "Court case type code"),
+            ("party_role", "Filer party role code"),
+            ("payment_account_type", "Payment account type code"),
+            ("ai_assistance", "AI preference"),
+            ("document_role", "Document role"),
             ("filer_side", "Side of the case"),
             ("filing_for", "Filing for"),
             ("zip_code", "Filer ZIP code"),
@@ -75,7 +81,7 @@ class ReportForm(forms.Form):
             ("fee_waiver", "Fee waiver submitted"),
             ("interview_source", "Guided interview source"),
             ("workflow_step", "Workflow step"),
-            ("rejection_reason", "Court return reason"),
+            ("rejection_reason", "Inferred court return category"),
         ]
     )
 
