@@ -24,7 +24,7 @@
         {% endif %}
         {% if upload_disclaimers %}
             <details class="border rounded p-3 mb-3">
-                <summary>{% translate "Information about private identity information in documents" %}</summary>
+                <summary>{% translate "Private information and court rules for documents" %}</summary>
                 <div class="mt-3">
                     <p>{% ui_text "upload_documents.court_rules_intro" %}</p>
                     {% include "efile/partials/court_disclaimers.html" with court_disclaimers=upload_disclaimers only %}
