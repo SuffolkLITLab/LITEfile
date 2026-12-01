@@ -304,3 +304,14 @@ def test_component_correction_link_survives_other_errors():
     assert "Another court error" in message
     assert len(error_actions(draft, {}, [], message=message)) == 1
     assert error_actions(draft, {}, [{"name": "al_court_bundle"}]) == []
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_masked_existing_case_classification_directs_filer_to_file_and_serve(wrapped):
+    problem = {"name": "efile_case_category", "currentVal": "CONFIDENTIAL", "description": "no match found"}
+    body = {"wrong_vars": [problem]}
+    response = FakeResponse(400, {"error": body} if wrapped else body)
+    payload = {"previous_case_id": "existing", "efile_case_category": "CONFIDENTIAL"}
+    assert "Tyler File & Serve" in describe_efsp_error(response, payload=payload)
+    assert "File & Serve" not in describe_efsp_error(response, payload={**payload, "previous_case_id": ""})
+    assert "File & Serve" not in describe_efsp_error(response, payload={**payload, "efile_case_category": "123"})

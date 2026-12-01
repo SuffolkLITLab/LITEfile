@@ -36,7 +36,7 @@ NOT_A_PARTY = "__not_a_party__"
 def party_is_complete(party: FilingParty, *, draft=None, party_types=None) -> bool:
     has_name = bool(party.organization_name or (party.first_name and party.last_name))
     if getattr(party, "source", "") == "court":
-        return bool(party.external_party_id and party.party_type and has_name)
+        return bool(party.external_party_id and party.party_type)
     if getattr(party, "role", "") == "filer" and not party.party_type:
         # Someone filing for a party they are not. They have no party type to
         # be missing, and no caption address to complete: their name and
@@ -296,7 +296,8 @@ def discard_empty_parties(draft: FilingDraft) -> int:
 def filing_party_candidates(draft: FilingDraft) -> list[FilingParty]:
     """The parties a filer who is not one could say they are filing for.
 
-    Only parties that have been named: a blank row the court's required-party
+    Include identified court parties even when their names are unavailable.
+    For locally entered parties, require a name: a blank row the court's required-party
     rule created is not yet anybody, and choosing it would tell the court
     this filing is on behalf of no one.
     """
@@ -304,7 +305,7 @@ def filing_party_candidates(draft: FilingDraft) -> list[FilingParty]:
     return [
         party
         for party in FilingParty.objects.filter(draft=draft, role="other").order_by("sort_order", "created_at")
-        if party_display_name(party)
+        if (party.source == "court" and party_is_complete(party)) or party_display_name(party)
     ]
 
 

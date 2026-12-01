@@ -168,7 +168,9 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
     ):
         raise CaseImportError("We could not verify the court's party roles. Retry loading the case.")
     if len(augmentation["caseParticipant"]) > 1000:
-        raise CaseImportError("This case has more parties than can be loaded here. Contact support.")
+        raise CaseImportError(
+            "This case has more parties than LiteFile can load. File into the existing case through Tyler File & Serve."
+        )
     types = {str(p["code"]): p["name"] for p in party_types}
     attorneys = {}
     associations = {}
@@ -225,19 +227,17 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
         seen.add(party_id)
         values: dict[str, str] = {key: "" for key in PARTY_FIELDS}
         values.update(entity_fields(entity))
-        values.update(external_party_id=party_id, party_type=role, party_type_name=types.get(role, ""))
+        values.update(external_party_id=party_id, party_type=role, party_type_name=types.get(role, role))
         for key, value in values.items():
             limit = PARTY_FIELD_LIMITS[key]
             if limit and len(value) > limit:
                 raise CaseImportError(
-                    "The court returned party information that is too long to import. Contact support."
+                    "The court returned party information that is too long to import. File into the existing case through Tyler File & Serve."
                 )
         if not party_id:
             problems.append(f"Party {index + 1} has no court party ID.")
-        if role not in types:
-            problems.append(f"Party {index + 1} has an unrecognized court role ({role or 'missing'}).")
-        if not (values["organization_name"] or (values["first_name"] and values["last_name"])):
-            problems.append(f"Party {index + 1} has an incomplete court name.")
+        if not role:
+            problems.append(f"Party {index + 1} has no court role.")
         attorney_ids = associations.get(party_id, [])
         parties.append(
             {
@@ -249,7 +249,9 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
             }
         )
     if len(parties) > 500:
-        raise CaseImportError("This case has more parties than can be loaded here. Contact support.")
+        raise CaseImportError(
+            "This case has more parties than LiteFile can load. File into the existing case through Tyler File & Serve."
+        )
     case_fields = {
         "docket_number": text(case.get("caseDocketID")),
         "case_title": text(case.get("caseTitleText")),
@@ -258,7 +260,9 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
     }
     for key, value in case_fields.items():
         if len(value) > FilingDraft._meta.get_field(key).max_length:
-            raise CaseImportError("The court returned case information that is too long to import. Contact support.")
+            raise CaseImportError(
+                "The court returned case information that is too long to import. File into the existing case through Tyler File & Serve."
+            )
         if not value and key != "case_title":
             problems.append(f"The court did not return the case's {key.replace('_', ' ')}.")
     return {
@@ -476,12 +480,10 @@ def reconcile_case_parties(payload, draft, jurisdiction, court):
         False,
     ):
         raise PayloadValidationError("The filing does not match the confirmed court case.")
-    for wire, attr in (
-        ("efile_case_category", "case_category_code"),
-        ("efile_case_type", "case_type_code"),
-        ("docket_number", "docket_number"),
-    ):
-        payload[wire] = getattr(draft, attr)
+    payload["efile_case_category"] = draft.case_category_code
+    payload["efile_case_type"] = draft.case_type_code
+    payload.pop("efile_case_subtype", None)
+    payload["docket_number"] = draft.docket_number
     expected = {
         p.external_party_id if p.source == "court" else f"draft:{p.pk}": p
         for p in draft.parties.filter(source__in=FilingParty.CASE_ROSTER_SOURCES)
@@ -490,8 +492,13 @@ def reconcile_case_parties(payload, draft, jurisdiction, court):
     selected = {key for key, p in expected.items() if p.is_filing_party}
     if not selected:
         raise PayloadValidationError("Choose the existing party you are filing for.")
+    # Attorney assignments are not editable in LiteFile. A client-supplied assignment
+    # could otherwise point at a different person once the new-party lists are compacted.
+    payload.pop("party_to_attorneys", None)
     seen = set()
+    filing_references = []
     for collection in ("users", "other_parties"):
+        added_parties = []
         for party in payload.get(collection, []):
             party_id = party.get("tyler_id")
             if not party_id and party.get("is_new") is True:
@@ -523,18 +530,25 @@ def reconcile_case_parties(payload, draft, jurisdiction, court):
                 raise PayloadValidationError("Court party names and roles cannot be changed in this filing.")
             if (collection == "users") != (party_id in selected):
                 raise PayloadValidationError("The selected filing parties changed. Reload the parties.")
-            # Ignore client additions to court identity/representation fields.
+            seen.add(party_id)
+            if collection == "users":
+                filing_references.append(
+                    stored.external_party_id if stored.source == "court" else f"users[{len(added_parties)}]"
+                )
+            # The proxy parses people as new-party input before it looks at their IDs.
+            # Reference court parties directly and send details only for explicit additions.
+            if stored.source == "court":
+                continue
+            added_parties.append(party)
             email = (stored.email or draft.notice_email or draft.user.email) if collection == "users" else stored.email
             party.clear()
             party.update(
-                is_new=stored.source == "added",
+                is_new=True,
                 name=name,
                 party_type=stored.party_type,
                 person_type="business" if stored.organization_name else "individual",
                 email=email or "",
             )
-            if stored.source == "court":
-                party["tyler_id"] = stored.external_party_id
             if stored.phone:
                 party["phone_number"] = stored.phone
             if stored.address_line_1 and stored.city and stored.state and stored.zip_code:
@@ -548,13 +562,14 @@ def reconcile_case_parties(payload, draft, jurisdiction, court):
                 }
             if collection == "users":
                 party["is_form_filler"] = False
-            seen.add(party_id)
+        payload[collection] = added_parties
     if seen != set(expected):
         raise PayloadValidationError("Some existing court parties are missing. Reload the parties.")
-    references = [f"users[{i}]" for i in range(len(payload.get("users", [])))]
+    references = [f"users[{i}]" for i in range(len(filing_references))]
     for bundle in payload.get("al_court_bundle", []):
         if bundle.get("filing_parties") != references:
             raise PayloadValidationError("A document does not reference the selected existing filing parties.")
+        bundle["filing_parties"] = filing_references.copy()
 
 
 @transaction.atomic
