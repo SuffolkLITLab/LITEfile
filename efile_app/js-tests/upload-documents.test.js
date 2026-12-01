@@ -142,6 +142,9 @@ function uploadPage({
                 this.files = [...(node("documents-input").files || [])];
                 this.entries = new Map();
             }
+            set(name, value) {
+                this.entries.set(name, value);
+            }
             append(name, value) {
                 this.entries.set(name, value);
             }
@@ -165,6 +168,7 @@ function uploadPage({
             if (!input.files) {
                 input.files = [pdf("petition.pdf", 100, 1)];
                 input.listeners.change();
+                return node("document-upload-form").submission;
             }
             return node("document-upload-form").listeners.submit({
                 preventDefault() {}
@@ -510,7 +514,7 @@ test("multiple initial files wait for an explicit main-document choice", async (
     assert.deepEqual(Array.from(sent[0], file => file.name), ["petition.pdf", "exhibit.pdf", "waiver.pdf"]);
 });
 
-test("cancel keeps selected files and asks again without starting an upload", async () => {
+test("cancel discards the selection without starting an upload", async () => {
     let uploads = 0;
     const page = uploadPage({
         hasLead: false,
@@ -525,10 +529,8 @@ test("cancel keeps selected files and asks again without starting an upload", as
     await page.submit();
     page.node("main-document-cancel").listeners.click();
     assert.equal(page.node("main-document-dialog").open, false);
-    assert.equal(input.files.length, 2);
+    assert.equal(input.files.length, 0);
     assert.equal(uploads, 0);
-    await page.submit();
-    assert.equal(page.node("main-document-dialog").open, true);
 });
 
 test("identical filenames still select the intended file by identity", async () => {
@@ -566,7 +568,7 @@ test("a single file or an existing main document does not require a new choice",
         input.files = [pdf("one.pdf", 100, 1)];
         if (hasLead) input.files.push(pdf("two.pdf", 200, 2));
         input.listeners.change();
-        await page.submit();
+        await page.node("document-upload-form").submission;
         assert.equal(uploads, 1);
         assert.ok(!page.node("main-document-dialog").open);
     }

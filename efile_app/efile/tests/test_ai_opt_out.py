@@ -150,7 +150,8 @@ def test_upload_page_offers_the_choice_and_says_what_still_happens(client, opted
 
 
 @pytest.mark.django_db(transaction=True)
-def test_uploading_saves_the_choice_before_analysis_is_queued(client, opted_out_draft):
+@pytest.mark.parametrize("deferred", [False, True])
+def test_uploading_saves_the_choice_before_analysis_is_queued(client, opted_out_draft, deferred):
     opted_out_draft.ai_assistance_opted_out = False
     opted_out_draft.save(update_fields=["ai_assistance_opted_out", "updated_at"])
     handler = MagicMock()
@@ -161,11 +162,17 @@ def test_uploading_saves_the_choice_before_analysis_is_queued(client, opted_out_
     lead = SimpleUploadedFile("complaint.pdf", pdf_bytes(), content_type="application/pdf")
 
     with patch("efile.services.document_uploads.S3UploadHandler", return_value=handler):
-        response = client.post(upload_url(), {"documents": [lead], "ai_opt_out": "yes"})
+        response = client.post(
+            upload_url(), {"documents": [lead], "ai_opt_out": "yes", "defer_extraction": "yes" if deferred else ""}
+        )
 
     opted_out_draft.refresh_from_db()
     assert response.status_code == 200
     assert opted_out_draft.ai_assistance_opted_out is True
+    if deferred:
+        assert not DocumentExtraction.objects.filter(document__draft=opted_out_draft).exists()
+        assert client.post(upload_url(), {"action": "confirm_analysis", "ai_opt_out": "yes"}).json()["reanalyzing"]
+        assert not client.post(upload_url(), {"action": "confirm_analysis", "ai_opt_out": "yes"}).json()["reanalyzing"]
     assert opted_out_draft.documents.get(role=FilingDocument.Role.LEAD).extraction.status == (
         DocumentExtraction.Status.PENDING
     )

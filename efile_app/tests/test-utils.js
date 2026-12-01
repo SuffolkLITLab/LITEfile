@@ -107,6 +107,10 @@ async function loginViaLoginPage(page, config = getTestConfig()) {
  * wait for the analysis first, then confirm the prepared PDFs on Preview.
  */
 async function continueFromUpload(page, timeout = 300000) {
+    if (await page.locator('#document-upload-form').getAttribute('data-awaiting-confirmation') === 'true') {
+        await page.locator('#continue-to-analysis').click();
+        await expect(page.locator('#document-upload-form')).toHaveAttribute('data-awaiting-confirmation', 'false');
+    }
     await expect(page.locator('.status-pill--analyzing')).toHaveCount(0, {
         timeout
     });
@@ -118,7 +122,7 @@ async function continueFromUpload(page, timeout = 300000) {
         page.waitForURL(/\/(preview-documents|extraction-review)\//, {
             timeout: 120000
         }),
-        next.click(),
+        page.locator('dialog[open] #processing-continue, body:not(:has(dialog[open])) #continue-to-analysis').click(),
     ]);
     if (/\/preview-documents\//.test(page.url())) {
         await Promise.all([

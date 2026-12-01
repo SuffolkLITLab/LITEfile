@@ -199,7 +199,7 @@
     }
 
     function canContinue() {
-        return !uploading && (analysisReady || waitOver);
+        return !uploading && !uploadBlocked && selectedFiles.size === 0 && (analysisReady || waitOver);
     }
 
     function showAnalysisStatus(title, detail) {
@@ -235,7 +235,8 @@
     }
 
     continueButton.addEventListener("click", (event) => {
-        if (!canContinue()) event.preventDefault();
+        if (!canContinue() || form.dataset.awaitingConfirmation === "true") event.preventDefault();
+        if (canContinue() && form.dataset.awaitingConfirmation === "true") saveAiPreference("confirm_analysis");
     });
     updateContinue();
     // The server decides when the wait is over; its status checks open
@@ -276,14 +277,15 @@
     }
 
 
-    async function saveAiPreference() {
-        const optedOut = aiOptOut.checked;
+    function addAiChoice(body) {
+        body.set("ai_opt_out", aiIsOff() ? "yes" : "");
+        if (aiChoiceTouched && aiRememberChoice) body.set("remember_ai_choice", aiRememberChoice.checked ? "yes" : "no");
+    }
+
+    async function saveAiPreference(action = "ai_preference") {
         const body = new FormData();
-        body.append("action", "ai_preference");
-        body.append("ai_opt_out", optedOut ? "yes" : "");
-        if (aiChoiceTouched && aiRememberChoice) {
-            body.append("remember_ai_choice", aiRememberChoice.checked ? "yes" : "no");
-        }
+        body.append("action", action);
+        addAiChoice(body);
         body.append("csrfmiddlewaretoken", apiUtils.getCSRFToken());
         try {
             const result = await documentRequests.json(
@@ -296,7 +298,7 @@
             // The document on file was already read the other way, so the page
             // is showing answers that no longer apply. Reload into the fresh
             // analysis instead of leaving them there.
-            if (result.reanalyzing) window.location.reload();
+            if (result.reanalyzing || action === "confirm_analysis") window.location.reload();
         } catch (error) {
             showError(error.message);
         }
@@ -315,7 +317,7 @@
             });
             aiChoiceTouched = true;
             if (aiRemember) aiRemember.open = true;
-            saveAiPreference();
+            if (form.dataset.awaitingConfirmation !== "true") saveAiPreference();
         });
     }
 
@@ -329,13 +331,14 @@
 
     if (aiRememberChoice) aiRememberChoice.addEventListener("change", () => {
         aiChoiceTouched = true;
-        saveAiPreference();
+        if (form.dataset.awaitingConfirmation !== "true") saveAiPreference();
     });
 
     function syncFiles() {
         const transfer = new DataTransfer();
         selectedFiles.forEach((file) => transfer.items.add(file));
         input.files = transfer.files;
+        updateContinue();
         updateUploadButton();
         pendingSection.hidden = selectedFiles.size === 0;
         pendingCount.textContent = selectedFiles.size;
@@ -394,7 +397,11 @@
         mainDialog.close();
         form.requestSubmit();
     });
-    document.getElementById("main-document-cancel").addEventListener("click", () => mainDialog.close());
+    document.getElementById("main-document-cancel").addEventListener("click", () => {
+        selectedFiles.clear();
+        syncFiles();
+        mainDialog.close();
+    });
 
     function addFiles(files) {
         // Each selection is a separate filing document, even if it refers to
@@ -423,6 +430,7 @@
         mainFileKey = null;
         merged.forEach((file) => selectedFiles.set(String(++nextSelectionId), file));
         syncFiles();
+        if (files.length) form.requestSubmit();
     }
 
     input.addEventListener("change", () => addFiles(input.files));
@@ -506,6 +514,7 @@
         stateDetail.textContent = "Keep this page open while we make your PDFs.";
 
         const body = new FormData(form);
+        addAiChoice(body);
         try {
             const result = await documentRequests.json(window.location.href, uploadUnknown, {
                 method: "POST",
@@ -545,6 +554,7 @@
             stateTitle.textContent = analysisTitle;
             stateDetail.textContent = analysisDetail;
             showError(message);
+            uploadButton.hidden = uploadBlocked;
             updateUploadButton();
         }
     });
@@ -633,6 +643,8 @@
             setProcessingPhase(serverPhase, {
                 reading: recalled?.reading ?? true
             });
+        } else if (form.dataset.awaitingConfirmation === "true") {
+            forgetUpload();
         } else if (recalled) {
             stateTitle.textContent = "Your documents are ready";
             stateDetail.textContent = hasLead ?

@@ -16,12 +16,10 @@ description: Add your finished forms to your filing.
 
 1. Choose **Choose PDF or Word files or drag them here**.
 2. Pick your files. You can pick more than one.
-3. Choose **Upload selected files**.
-4. A window shows each step: uploading your files, preparing the PDFs, then
-   reading your main document. Keep the page open. The window stays until
-   everything is done.
-5. When the window says **Your documents are ready**, choose
-   **Confirm information**. Or choose **Close** to add more files first.
+3. The upload starts when you pick a file. If you pick several files for your first upload, choose your main document first.
+4. Keep the page open while your files upload and LITEfile prepares the PDFs.
+5. Choose whether to use AI, then choose **Confirm information** to start checking your main document.
+6. When the check finishes, choose **Confirm information** to review the answers.
 
 <img src="/img/user-guide/upload-ready.png" alt="Upload your documents page. One file, small-claims-complaint.pdf, is listed as Ready. A Confirm information button is at the bottom." className="doc-screenshot" width="700" loading="lazy" />
 <p className="screenshot-caption">Each file shows Ready when it is uploaded. Choose View PDF to see it.</p>

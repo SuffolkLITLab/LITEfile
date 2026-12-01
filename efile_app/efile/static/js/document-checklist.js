@@ -24,6 +24,15 @@
     const state = document.getElementById("checklist-upload-state");
     const errorBox = document.getElementById("checklist-upload-error");
 
+    const confirm = document.querySelector('#checklist-confirm-form button[type="submit"]');
+    const needsChecks = confirm.disabled;
+    const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
+
+    function updateContinue() {
+        confirm.disabled = needsChecks || inputs.some(input => input.files.length > 0);
+    }
+    inputs.forEach(input => input.addEventListener("change", updateContinue));
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         const problem = problemWith(form.querySelector('input[type="file"]'));

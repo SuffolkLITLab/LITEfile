@@ -75,9 +75,6 @@ test('adding and removing optional services dynamically updates calculated fees 
 
     console.log('Step 3: Uploading sample PDF...');
     await page.locator('#documents-input').setInputFiles(SAMPLE_PDF);
-    await page.getByRole('button', {
-        name: 'Upload selected files'
-    }).click();
     await expect(page.locator('.document-row')).toHaveCount(1, {
         timeout: 120000
     });
