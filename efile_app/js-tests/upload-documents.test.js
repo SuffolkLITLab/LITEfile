@@ -691,3 +691,28 @@ test("skip is not offered once the filer can already continue", async () => {
     assert.equal(page.node("processing-skip-reading").hidden, true);
     assert.equal(page.node("processing-continue").hidden, false);
 });
+
+test("choosing another file after a rejection sends only the new selection", async () => {
+    const batches = [];
+    const page = uploadPage({
+        fetch: async (_url, options) => {
+            batches.push(Array.from(options.body.files, file => file.name));
+            return batches.length === 1 ? Response.json({
+                success: false,
+                error: "Invalid PDF"
+            }, {
+                status: 400
+            }) : reply({});
+        }
+    });
+    await page.submit();
+    assert.equal(page.node("upload-button").hidden, false);
+    const input = page.node("documents-input");
+    input.files = [pdf("corrected.pdf", 100, 2)];
+    input.listeners.change();
+    await page.node("document-upload-form").submission;
+    assert.deepEqual(batches, [
+        ["petition.pdf"],
+        ["corrected.pdf"]
+    ]);
+});

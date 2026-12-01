@@ -86,6 +86,8 @@ def test_fees_screen_flows_in_browser(live_server, client, django_user_model, tm
     first = payment_ready_draft(user, objects)
     second = payment_ready_draft(user, objects)
     third = payment_ready_draft(user, objects)
+    third.selected_payment_account_id = "cc-1"
+    third.save(update_fields=["selected_payment_account_id"])
     authorize(client, first)
     handler = MagicMock()
     handler.bucket_name = "synthetic"
