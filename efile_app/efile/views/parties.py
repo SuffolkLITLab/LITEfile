@@ -28,7 +28,6 @@ from efile.services.people import (
     get_party_types,
     guess_filer_party_type,
     incomplete_parties,
-    missing_required_party_types,
     names_match,
     needs_amount_in_controversy,
     party_can_be_the_filer,
@@ -77,16 +76,6 @@ def _chosen_filing_parties(request, draft):
 def _continue_from_parties(request, jurisdiction, draft, party_types, return_to):
     """Fill in the court's required parties, then move on or collect the gaps."""
 
-    if draft.existing_case == ExistingCase.EXISTING:
-        missing = [item["name"] for item in missing_required_party_types(draft, party_types)]
-        if missing:
-            messages.error(
-                request,
-                "The court requires these roles: "
-                + ", ".join(missing)
-                + ". Use Add a new party if someone needs to join this case, or contact support about the court roster.",
-            )
-            return redirect(_parties_url(jurisdiction, return_to))
     ensure_required_parties(draft, party_types)
     incomplete = incomplete_parties(draft, party_types=party_types)
     if incomplete:
@@ -128,12 +117,12 @@ def _continue_previews(draft, filer, party_types, return_to):
         missing = [
             item["name"]
             for item in party_types
-            if item.get("required", False) and item["code"] not in held_by_others and item["code"] != role_code
+            if draft.existing_case != ExistingCase.EXISTING
+            and item.get("required", False)
+            and item["code"] not in held_by_others
+            and item["code"] != role_code
         ]
         hints = [gettext("The court also needs a %(name)s in this case.") % {"name": name} for name in missing]
-        if missing and draft.existing_case == ExistingCase.EXISTING:
-            hints.append(gettext("Use Add a new party if someone needs to join this case, or contact support."))
-            return {"label": gettext("Continue"), "hint": " ".join(hints)}
         if missing or others_incomplete or filer_incomplete:
             hints.append(gettext("Continue will ask for the details that are still missing."))
             label = gettext("Continue to missing party details")

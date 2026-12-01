@@ -263,9 +263,13 @@ def test_reject_substituted_identity(imported, mutation):
 def test_authoritative_payload_and_incomplete_import(imported):
     payload = payload_for(imported)
     payload["users"][0]["attorneys"] = ["substituted"]
+    payload["party_to_attorneys"] = {"users[0]": ["substituted"]}
     reconcile_case_parties(payload, imported, "illinois", imported.court_code)
-    assert all(p["is_new"] is False and p["tyler_id"] for p in payload["users"] + payload["other_parties"])
-    assert "attorneys" not in payload["users"][0]
+    assert "party_to_attorneys" not in payload
+    assert payload["users"] == payload["other_parties"] == []
+    assert payload["al_court_bundle"][0]["filing_parties"] == [
+        imported.parties.get(is_filing_party=True).external_party_id
+    ]
     imported.existing_case_snapshot["status"] = "partial"
     imported.save()
     with pytest.raises(PayloadValidationError, match="load its parties"):
@@ -405,6 +409,19 @@ def test_explicit_new_party_stays_new_and_survives_reconfirmation(imported, clie
     assert new_party["is_new"] is True
     assert "tyler_id" not in new_party
     assert "_draft_party_id" not in new_party
+
+
+def test_historical_role_keeps_court_code_when_catalog_lacks_label():
+    raw = json.loads((FIXTURES / "2025SC5-raw.json").read_text())
+    participant = next(
+        p["value"]
+        for p in _augmentation(raw)["caseParticipant"]
+        if p["value"]["caseParticipantRoleCode"]["value"] != "ATTY"
+    )
+    participant["caseParticipantRoleCode"]["value"] = "retired-role"
+    snapshot = _normalize(raw, normalized())
+    assert snapshot["status"] == "loaded"
+    assert snapshot["parties"][0]["party_type"] == "retired-role"
 
 
 def test_detail_local_id_never_replaces_the_search_uuid():
@@ -552,16 +569,16 @@ def test_revisiting_people_preserves_selection_separately_from_account_link(impo
 
 
 @pytest.mark.django_db
-def test_missing_required_role_requires_explicit_addition(imported, client, monkeypatch):
+def test_existing_case_accepts_original_roster_without_newly_required_role(imported, client, monkeypatch):
     types = [{"code": "missing-required-role", "name": "Required role", "required": True}]
     monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: types)
     before = imported.parties.count()
     ensure_required_parties(imported, types)
     selected = imported.parties.filter(source="court").first()
     url = reverse("parties", kwargs={"jurisdiction": "illinois"})
-    response = client.post(url, {"action": "continue", "filing_for": [selected.pk]}, follow=True)
-    assert response.status_code == 200
-    assert b"The court requires these roles" in response.content
+    monkeypatch.setattr("efile.views.parties.get_case_questions", lambda draft: [])
+    response = client.post(url, {"action": "continue", "filing_for": [selected.pk]})
+    assert response.status_code == 302 and "service" in response.url
     assert imported.parties.count() == before
 
 
@@ -664,7 +681,7 @@ def test_added_organization_name_wins_over_a_stale_first_name(imported):
         party_type=imported.parties.filter(source="court").first().party_type,
     )
     court = list(imported.parties.filter(source="court"))
-    set_filing_parties(imported, [court[0]])
+    set_filing_parties(imported, [court[0], added])
     imported.refresh_from_db()
 
     def entry(party, **extra):
@@ -680,11 +697,15 @@ def test_added_organization_name_wins_over_a_stale_first_name(imported):
     payload = {
         "previous_case_id": imported.previous_case_id,
         "user_started_case": False,
-        "users": [entry(court[0])],
-        "other_parties": [*(entry(p) for p in court[1:]), added_entry],
+        "users": [entry(court[0]), added_entry],
+        "al_court_bundle": [{"filing_parties": ["users[0]", "users[1]"]}],
+        "other_parties": [entry(p) for p in court[1:]],
     }
     reconcile_case_parties(payload, imported, "illinois", imported.court_code)
-    assert payload["other_parties"][-1]["name"]["first"] == "Example LLC"
+    assert payload["other_parties"] == []
+    assert len(payload["users"]) == 1
+    assert payload["users"][0]["name"]["first"] == "Example LLC"
+    assert payload["al_court_bundle"][0]["filing_parties"] == [court[0].external_party_id, "users[0]"]
 
 
 @pytest.mark.django_db
@@ -818,8 +839,5 @@ def test_identified_party_with_incomplete_name_can_confirm_and_prepare_fees(impo
     )
     monkeypatch.setattr("efile.services.efsp_payload._EfspLookups.get", lambda *args: [])
     prepared = prepare_efile_payload(payload, imported.jurisdiction, imported.court_code, draft=imported)
-    selected = prepared["users"][0]
-    assert selected["tyler_id"] == party.external_party_id
-    assert selected["party_type"] == party.party_type
-    assert selected["is_new"] is False
-    assert selected["name"] == {"first": "", "middle": "", "last": surname, "suffix": ""}
+    assert prepared["users"] == prepared["other_parties"] == []
+    assert prepared["al_court_bundle"][0]["filing_parties"] == [party.external_party_id]

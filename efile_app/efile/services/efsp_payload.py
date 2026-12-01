@@ -453,7 +453,7 @@ def validate_required_party_types(efile_data, jurisdiction_id, court_id, *, look
     better message, not to be a second gatekeeper.
     """
     case_type = efile_data.get("efile_case_type")
-    if not case_type:
+    if not case_type or efile_data.get("previous_case_id"):
         return
 
     required = _lookup_required_party_types(jurisdiction_id, court_id, case_type, lookups or _EfspLookups())
