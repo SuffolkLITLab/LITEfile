@@ -25,7 +25,8 @@ copies you asked for, go back to **Organize your documents**.
 1. Under **Payment method**, choose **Use a credit card or bank account**.
 2. Pick a saved card or account. Or choose **Add credit card or bank account** and
    follow the steps.
-3. Wait for **Confirmed fees** to show the total.
+3. Wait for **Confirmed fees** to show the total. Large files can take a few
+   minutes. Keep the page open.
 4. Choose **Review your filing**.
 
 <img src="/img/user-guide/fees-pay.png" alt="Choose how to pay court fees page with Use a credit or bank account selected and a saved Visa card chosen." className="doc-screenshot" width="700" loading="lazy" />
@@ -76,6 +77,10 @@ Need the waiver form? See [Get your forms ready first](./before-you-begin.md).
 - **Bank account not shown:** Some courts only take cards.
 - **Fees could not load:** Wait and try again. Don't submit until you see the
   confirmed fees.
+- **"Your PDFs add up to more than this court's limit"** or **a document "is
+  over this court's limit":** Choose **Change your files in Upload documents**.
+  Remove or replace the large file with a smaller copy, then check the fees
+  again. See [File is too big](./prepare-documents.md#if-something-is-different).
 - **You changed a document or filing code:** Check the fees again. They may
   change.
 

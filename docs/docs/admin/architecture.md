@@ -59,7 +59,7 @@ graph TB
 - **Custom authentication backend (`efile/authentication.py`)**: Integrates directly with the Tyler E-Filing authentication endpoint, validating credentials against the state EFSP and creating local user profiles dynamically.
 
 ### 2. Document handling & S3 storage
-- Uploaded court PDFs are validated (file format, size limits, corruption checks) and securely uploaded to AWS S3.
+- Uploaded court PDFs are validated (file format, [size limits](./configuration.md#upload-size-limits), corruption checks) and securely uploaded to AWS S3.
 - All document access utilizes temporary, short-lived **Pre-Signed URLs**, ensuring buckets remain private while enabling Tyler's ingestion servers to fetch documents during envelope submission.
 
 ### 3. Declarative jurisdiction YAML system

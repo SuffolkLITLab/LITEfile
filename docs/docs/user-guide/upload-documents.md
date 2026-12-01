@@ -49,7 +49,9 @@ details.
 ## Court rules
 
 Open **Information from the court about filing rules** to read the court's
-notes. You will see the court's rules again before you submit.
+notes. They include the total size most courts in your state accept for one
+filing. Your court's limit may be different. You will see the court's rules
+again before you submit.
 
 ## What you should see
 

@@ -51,6 +51,10 @@ Don't wait until the last day.
 - **The fee changed:** You changed something that affects the fee. Check it
   and continue.
 - **The court's rules changed:** Read the new text and check the box again.
+- **A file or your whole filing is over the court's size limit:** The message
+  names the limit, and your filing was not sent. Choose **Change your files in
+  Upload documents**, use smaller copies, then check your filing and submit
+  again.
 - **"We are not sure whether your filing reached the court":** LITEfile lost
   the court's answer and has turned off **Submit**. Don't start the filing
   again. Wait a few minutes, then go to **My filings**. If it isn't listed,
