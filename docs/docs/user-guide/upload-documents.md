@@ -48,7 +48,7 @@ details.
 
 ## Court rules
 
-Open **Information from the court about filing rules** to read the court's
+Open **Information about private identity information in documents** to read the court's
 notes. They include the total size most courts in your state accept for one
 filing. Your court's limit may be different. You will see the court's rules
 again before you submit.
