@@ -166,3 +166,14 @@ def test_reopening_start_after_switching_views_keeps_the_signed_in_draft(client,
         assert reopened.status_code == 200
         assert reopened.wsgi_request.user == user
     assert FilingDraft.objects.filter(user=user).count() == 1
+
+
+@pytest.mark.django_db
+def test_reopening_start_while_submitting_shows_filing_status(client, user):
+    sign_in(client, user)
+    client.post(START_URL)
+    FilingDraft.objects.filter(user=user).update(status=FilingDraft.Status.SUBMITTING)
+
+    response = client.get(START_URL)
+
+    assert response.url == reverse("filing_statuses", kwargs={"jurisdiction": "illinois"})

@@ -34,7 +34,7 @@ def start_filing(request, jurisdiction):
         if draft is None:
             return redirect("efile_options", jurisdiction=jurisdiction)
         if draft.status == FilingDraft.Status.SUBMITTING:
-            return redirect("submission_status", jurisdiction=jurisdiction)
+            return redirect("filing_statuses", jurisdiction=jurisdiction)
         return redirect("upload_documents", jurisdiction=jurisdiction)
 
     path = normalize_existing_case(request.POST.get("existing_case"))
