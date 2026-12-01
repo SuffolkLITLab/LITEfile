@@ -71,6 +71,8 @@ def test_existing_case_browser_matrix(live_server, django_user_model, tmp_path):
     def court_response(url, *, params, **kwargs):
         number = params["docket_number"]
         record = {"caseTrackingID": "verified", "caseDocketID": number, "caseTitleText": "Synthetic case"}
+        if number == "98-1234":
+            record["caseDocketID"] = "98 1234"
         records = [record] if number in {"1448CV001026", "98-1234", "24-CV-00123", "2024-SC-000043"} else []
         if number == "2024-SC-000044":
             records = [record, {**record, "caseTrackingID": "second-case"}]

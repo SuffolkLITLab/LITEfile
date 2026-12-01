@@ -112,8 +112,9 @@ async function checkAmbiguousSearch(page, scenario) {
 
 async function checkFormatExplanation(page, scenario) {
     const help = page.getByText("Why is the number different?");
-    if (scenario.name === "alternate") {
-        assert.match(await page.locator(".case-summary").innerText(), /You entered 2024 SC 43. The court lists this case as 2024-SC-000043/);
+    if (["alternate", "legacy"].includes(scenario.name)) {
+        const display = scenario.name === "legacy" ? "98 1234" : "2024-SC-000043";
+        assert.ok((await page.locator(".case-summary").innerText()).includes(`You entered ${scenario.number}. The court lists this case as ${display}.`));
         await help.click();
         assert.equal(await page.getByText(/Court records and forms can show/).isVisible(), true);
         await page.keyboard.press("Escape");
