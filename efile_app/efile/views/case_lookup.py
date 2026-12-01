@@ -86,6 +86,7 @@ def case_lookup(request, jurisdiction):
         )
 
     context = {
+        "return_to": return_target(request),
         "is_logged_in": True,
         "filing_draft": draft_snapshot(draft),
         "guessed_court": (draft.extracted_guesses or {}).get("court", ""),

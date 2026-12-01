@@ -238,8 +238,13 @@
                 </p>
             {% endif %}
             <div class="workflow-actions">
-                <a class="btn btn-outline-secondary"
-                   href="{% url 'extraction_review' jurisdiction %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% if return_to == "review" %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'case_review' jurisdiction %}">{% translate "Back to review" %}</a>
+                {% else %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'extraction_review' jurisdiction %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% endif %}
                 <button class="btn btn-primary"
                         type="submit"
                         {% if document_checks %}disabled aria-describedby="checks-pending"{% endif %}>

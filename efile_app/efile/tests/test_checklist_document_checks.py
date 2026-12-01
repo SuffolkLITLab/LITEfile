@@ -82,6 +82,8 @@ def test_a_file_added_on_the_way_back_from_review_needs_no_second_preview(client
     assert confirm(client, signed_in, added).status_code == 200
     signed_in.selected_payment_account_id = "account"
     signed_in.save()
+    page = client.get(f"{CHECKLIST_URL}?return_to=review")
+    assert b'href="' + reverse("case_review", kwargs={"jurisdiction": "illinois"}).encode() + b'"' in page.content
     response = client.post(
         f"{CHECKLIST_URL}?return_to=review",
         {"documents_complete": "yes", "return_to": "review", "status_petition": "have"},

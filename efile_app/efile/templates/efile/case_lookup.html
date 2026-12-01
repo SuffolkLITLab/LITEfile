@@ -65,7 +65,7 @@
             <div class="alert alert-warning" id="lookup-error" role="alert" hidden></div>
             <div class="workflow-actions">
                 <a class="btn btn-outline-secondary"
-                   href="{% url 'extraction_review' jurisdiction %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                   href="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
                 <button class="btn btn-primary" id="find-case-button" type="submit">
                     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {% translate "Find my case" %}
                 </button>
