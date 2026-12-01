@@ -42,7 +42,7 @@
         {% endif %}
         <form id="document-upload-form"
               enctype="multipart/form-data"
-              data-extraction-status-url="{% url 'document_extraction_status' jurisdiction %}"
+              data-extraction-status-url="{% url 'document_extraction_status' jurisdiction %}?draft={{ filing_draft.id }}"
               data-async-preparation="{{ async_preparation|yesno:'true,false' }}"
               data-worker-prewake="{{ document_worker_scaling|yesno:'true,false' }}"
               data-has-lead="{{ has_lead_document|yesno:'true,false' }}"
@@ -65,7 +65,7 @@
                             <option value="">Add documents</option>
                             {% for document in documents %}<option value="{{ document.pk }}">Replace {{ document.name }}</option>{% endfor %}
                         </select>
-                        <p>To replace a document, select it above and choose one new file. Its filing choices stay saved. Review the new PDF before submitting.</p>
+                        <p>Select a document, then choose its replacement file. Your filing choices stay saved.</p>
                     </details>
                 {% endif %}
                 {% ui_text "upload_documents.document_rules_help" as document_rules_help %}
@@ -130,7 +130,7 @@
                             <strong>{{ document.name|default:document.original_filename }}</strong>
                             <small>
                                 {% if document.role == "lead" %}
-                                    {% translate "Document we read for case suggestions" %}
+                                    {% translate "Main document" %}
                                 {% else %}
                                     {% translate "Supporting document" %}
                                 {% endif %}
@@ -161,9 +161,7 @@
             <button class="ai-explainer"
                     type="button"
                     id="ai-explainer"
-                    aria-label="{% translate "How do we use AI? Read our explanation." %}">
-                {% translate "Learn more about how we use AI." %}
-            </button>
+                    aria-label="{% translate "How we use AI" %}">{% translate "How we use AI" %}</button>
             {% comment %}
             Account preferences are optional secondary controls. Merely opening
             this disclosure does not change the saved preference.
@@ -176,9 +174,7 @@
                            name="remember_ai_choice"
                            value="yes"
                            id="ai-remember-choice" />
-                    <label class="form-check-label" for="ai-remember-choice">
-                        {% translate "Remember this choice and use it for all my future filings" %}
-                    </label>
+                    <label class="form-check-label" for="ai-remember-choice">{% translate "Use this choice for future filings" %}</label>
                 </div>
             </details>
             {% comment %}
