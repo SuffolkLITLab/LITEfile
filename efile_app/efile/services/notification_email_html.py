@@ -1,11 +1,14 @@
 """Email-safe progress graphics for the proxy's HTML-capable SendGrid transport."""
 
 from html import escape
+from string import Template
 
 from django.template.loader import render_to_string
 from django.utils.safestring import mark_safe
+from markdown_it import MarkdownIt
 
 from efile.services.filings import filing_tracker
+from efile.utils.ui_text import LINK_PROTOCOLS
 
 
 def _progress(status, timing):
@@ -34,7 +37,65 @@ def _neutral_progress(timing):
     return "".join(parts)
 
 
-def render_notification_email(field, contents, tracker_url, timing=None):
+_TRACKER_LINK_TARGETS = {"$tracker_url", "$%7Btracker_url%7D"}
+
+
+class EmailMarkdown(MarkdownIt):
+    def validateLink(self, url):
+        # Configured links need an email-safe destination. A tracker link can
+        # also use an author-supplied Markdown label.
+        return url in _TRACKER_LINK_TARGETS or (
+            url.partition(":")[0].lower() in LINK_PROTOCOLS and super().validateLink(url)
+        )
+
+
+def _markdown_body(template, values):
+    tracker_url = values["tracker_url"]
+    parser = EmailMarkdown("commonmark", {"html": False, "breaks": True}).disable("image")
+
+    # Optional help and waiver text carries a leading line break. Give Markdown
+    # that break for paragraph/list layout, while keeping the actual values
+    # out of the parser. Preserve $$ for string.Template's final substitution.
+    def placeholder_layout(match):
+        key = match["named"] or match["braced"]
+        value = values.get(key)
+        if value == "":
+            return ""
+        if value and value.startswith("\n"):
+            return "\n" + match[0]
+        return match[0]
+
+    tokens = parser.parse(Template.pattern.sub(placeholder_layout, template))
+    values = {key: value.removeprefix("\n") for key, value in values.items()}
+    text_values = {key: escape(value, quote=False).replace("\n", "<br>") for key, value in values.items()}
+    tracker_link = (
+        f'<a href="{escape(tracker_url)}" style="color:#003c71;text-decoration:underline;">'
+        "View filing status and next steps</a>"
+    )
+    for block in tokens:
+        if block.type in {"code_block", "fence"}:
+            block.content = Template(block.content).safe_substitute(values)
+        inside_link = False
+        for token in block.children or ():
+            if token.type == "link_open":
+                inside_link = True
+                if token.attrGet("href") in _TRACKER_LINK_TARGETS:
+                    token.attrSet("href", tracker_url)
+            elif token.type == "link_close":
+                inside_link = False
+            elif token.type == "text":
+                # Insert values only in text nodes, after Markdown has parsed
+                # the template. Keep quotes in proxy-owned Jinjava conditions.
+                token.type = "html_inline"
+                token.content = Template(escape(token.content, quote=False)).safe_substitute(
+                    text_values, tracker_url=escape(tracker_url, quote=False) if inside_link else tracker_link
+                )
+            elif token.type == "code_inline":
+                token.content = Template(token.content).safe_substitute(values)
+    return parser.renderer.render(tokens, parser.options, {})
+
+
+def render_notification_email(field, template, values, timing=None):
     # Callback templates are saved at submission and may run days later.
     # Only the immediate confirmation can use today's holiday guidance.
     if timing and field != "email_confirmation_contents":
@@ -45,14 +106,7 @@ def render_notification_email(field, contents, tracker_url, timing=None):
         "rejected_contents": "returned",
     }.get(field)
     progress = _progress(status, timing) if status else _neutral_progress(timing)
-    # Text-node escaping leaves quotes intact for the server-owned Jinjava
-    # conditions. Interpolated data has already had template delimiters encoded.
-    # URL attributes are escaped separately, including quotes.
-    body = escape(contents, quote=False).replace("\n", "<br>")
-    link = f'<a href="{escape(tracker_url, quote=True)}" style="color:#003c71;text-decoration:underline;">View filing status and next steps</a>'
-    body = body.replace(escape(tracker_url, quote=False), link)
-    # Both fragments are escaped text or rendered, repository-owned markup.
-    safe_body = mark_safe(body)  # nosec
+    safe_body = mark_safe(_markdown_body(template, values))  # nosec
     safe_progress = mark_safe(progress)  # nosec
     return render_to_string(
         "efile/emails/filing_notification.html",

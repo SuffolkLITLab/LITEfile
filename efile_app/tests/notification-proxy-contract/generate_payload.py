@@ -60,6 +60,8 @@ def main() -> None:
     ):
         fields = submission_email_fields(request, draft, args.jurisdiction, config)
 
+    # Delivery renders the four subject/body pairs. Some states also set a sender.
+    fields.pop("from_email", None)
     if set(fields) != set(PROXY_EMAIL_FIELDS_REQUIRED):
         raise SystemExit(f"Expected proxy fields {sorted(PROXY_EMAIL_FIELDS_REQUIRED)}, got {sorted(fields)}")
     args.output.parent.mkdir(parents=True, exist_ok=True)
