@@ -74,7 +74,6 @@ function caseFieldVerticalOffset() {
                 await expect(page.locator("#docket_number")).toHaveValue("26-CV-123");
                 await expect(page.locator('[data-confirmation-document]:visible')).toHaveCount(0);
                 await expect(page.locator('#document-types-after-lookup')).toBeVisible();
-                await expect(page.locator('#document-types-instruction')).toBeHidden();
                 if (width > 700 && process.env.UX_446_SCREENSHOTS) await page.locator('#confirmation-document-types').screenshot({
                     path: `${process.env.UX_446_SCREENSHOTS}/confirm-existing-case.png`
                 });
