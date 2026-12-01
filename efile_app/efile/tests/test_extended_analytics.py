@@ -4,6 +4,7 @@ import pytest
 
 from efile.models import FilingDocument, FilingDraft, FilingParty, UsageCounter, UsageEvent
 from efile.services.analytics import drain_events, record_court_detail, record_event, record_transmission_details
+from efile.services.people import claim_party_as_filer
 
 pytestmark = pytest.mark.django_db
 
@@ -57,6 +58,23 @@ def test_each_document_uses_its_own_filing_code(draft):
     assert {event.dimensions["document_role"] for event in events} == {"lead", "supporting"}
     drain_events()
     assert UsageCounter.objects.get(metric="document_filing_transmitted", granularity="day").count == 2
+
+
+@pytest.mark.parametrize("source", ["court", "added"])
+def test_existing_case_role_follows_the_linked_roster_party(draft, source):
+    draft.existing_case = "existing"
+    draft.save()
+    filer = FilingParty.objects.create(draft=draft, role="filer", party_type="old-role")
+    party = FilingParty.objects.create(draft=draft, role="other", source=source, party_type="DEF")
+    claim_party_as_filer(draft, party)
+    filer.refresh_from_db()
+    assert filer.party_type == ""  # The roster row now owns the court role.
+    record_event(draft, "review")
+    record_court_detail(draft, "filing-1", {"status": "accepted"})
+    for metric in ("review", "court_accepted"):
+        assert UsageEvent.objects.get(metric=metric).dimensions["party_role"] == "DEF"
+    drain_events()
+    assert UsageCounter.objects.get(metric="review", dimension="party_role").value == "DEF"
 
 
 def test_bad_code_does_not_drop_other_metrics_and_excluded_users_do_not_count(draft):

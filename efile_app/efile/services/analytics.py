@@ -91,12 +91,17 @@ def eligible(draft):
     )
 
 
-def attorney_dimension(draft, filer):
-    """Return a bounded answer only where the workflow establishes one."""
-    linked_party = draft.parties.filter(
+def linked_filer_party(draft):
+    """The roster row keeps the court role when a filer identifies themselves."""
+    return draft.parties.filter(
         source__in=("court", "added"),
         is_self=True,
     ).first()
+
+
+def attorney_dimension(draft, filer):
+    """Return a bounded answer only where the workflow establishes one."""
+    linked_party = linked_filer_party(draft)
     representation = ((linked_party or filer).representation or {}).get("status") if linked_party or filer else ""
     if representation == "represented":
         return "yes"
@@ -125,6 +130,7 @@ def snapshot(draft, *, document=None):
     config = config_loader.load_jurisdiction_config(draft.jurisdiction)
     matched = _find_match(config.get("case_types", {}), draft.case_type_name)
     filer = draft.parties.filter(role="filer").first()
+    filing_party = linked_filer_party(draft) or filer
     side = (filer.party_side or side_for_party_type_name(filer.party_type_name)) if filer else ""
     zip_code = filer.zip_code.strip() if filer else ""
     # Frequency is as of this filing's transmission, so a filing's later
@@ -144,7 +150,7 @@ def snapshot(draft, *, document=None):
         "case_type": matched[0] if matched else "other_or_unknown",
         "case_category_code": code_value(draft.case_category_code),
         "case_type_code": code_value(draft.case_type_code),
-        "party_role": code_value(filer.party_type if filer else ""),
+        "party_role": code_value(filing_party.party_type if filing_party else ""),
         "payment_account_type": code_value(draft.selected_payment_account_type),
         "ai_assistance": "opted_out" if draft.ai_assistance_opted_out else "enabled",
         "filer_side": side if side in PartySide else "unknown",
