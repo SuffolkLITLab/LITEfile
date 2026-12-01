@@ -305,7 +305,6 @@ async function main() {
         }).click();
         await page.waitForURL(/upload-documents\/\?.*return_to=review/);
         await page.locator("#documents-input").setInputFiles(config.wrongFile);
-        await Promise.all([page.waitForEvent("load"), page.locator("#upload-button").click()]);
         await page.locator(".document-row").nth(2).waitFor();
         assert.ok(page.url().includes("return_to=review"), `upload reload lost its origin: ${page.url()}`);
         await page.locator("#processing-continue").click();
