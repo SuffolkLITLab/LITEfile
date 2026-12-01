@@ -265,44 +265,77 @@ def get_visible_workflow(
     return tuple(visible)
 
 
-def get_step_index(
-    step_key: WorkflowStepKey | str,
-    draft: Any | None = None,
-) -> int:
-    workflow = get_visible_workflow(draft, current_step=step_key)
-    key = WorkflowStepKey(step_key)
+def _step_index_in(workflow: tuple[WorkflowStep, ...], step_key: WorkflowStepKey | str) -> int:
+    try:
+        key = WorkflowStepKey(step_key)
+    except ValueError as exc:
+        raise KeyError(f"Unknown workflow step: {step_key}") from exc
     for index, step in enumerate(workflow):
         if step.key == key:
             return index
     raise KeyError(f"Unknown workflow step: {step_key}")
 
 
-def get_previous_step(step_key: WorkflowStepKey | str, draft: Any | None = None) -> WorkflowStep | None:
+def get_step_index(
+    step_key: WorkflowStepKey | str,
+    draft: Any | None = None,
+) -> int:
     workflow = get_visible_workflow(draft, current_step=step_key)
-    index = get_step_index(step_key, draft)
-    if WorkflowStepKey(step_key) == WorkflowStepKey.PARTIES:
-        return get_step(WorkflowStepKey.ORGANIZE_DOCUMENTS)
-    if index == 0:
-        return None
-    return workflow[index - 1]
+    return _step_index_in(workflow, step_key)
 
 
-def get_next_step(step_key: WorkflowStepKey | str, draft: Any | None = None) -> WorkflowStep | None:
-    key = WorkflowStepKey(step_key)
-    if key == WorkflowStepKey.EXTRACTION_REVIEW:
+def _previous_step_from(workflow: tuple[WorkflowStep, ...], index: int) -> WorkflowStep | None:
+    while index > 0:
+        index -= 1
+        step = workflow[index]
+        # Person details is a per-party sub-screen (/party-details/?party=<id>)
+        # reached from the party list; Back from later screens returns to the
+        # party list rather than a bare /party-details/ URL.
+        # Your information is auto-skipped when account contact details are
+        # already complete and is always editable from the People screen's
+        # "Edit your contact information" link, so Back from People goes
+        # straight to Organize documents.
+        if step.key in {WorkflowStepKey.PARTY_DETAILS, WorkflowStepKey.YOUR_INFORMATION}:
+            continue
+        return step
+    return None
+
+
+def _next_step_from(
+    step_key: WorkflowStepKey,
+    workflow: tuple[WorkflowStep, ...],
+    index: int,
+    draft: Any | None = None,
+) -> WorkflowStep | None:
+    if step_key == WorkflowStepKey.EXTRACTION_REVIEW:
         existing_case = normalize_existing_case(_draft_value(draft, "existing_case"))
         if existing_case == ExistingCase.NEW:
             return get_step(WorkflowStepKey.DOCUMENT_CHECKLIST)
         if existing_case == ExistingCase.EXISTING:
             return get_step(WorkflowStepKey.CASE_LOOKUP)
         return None
-
-    workflow = get_visible_workflow(draft, current_step=key)
-    index = get_step_index(key, draft)
     try:
         return workflow[index + 1]
     except IndexError:
         return None
+
+
+def get_previous_step(step_key: WorkflowStepKey | str, draft: Any | None = None) -> WorkflowStep | None:
+    workflow = get_visible_workflow(draft, current_step=step_key)
+    index = _step_index_in(workflow, step_key)
+    return _previous_step_from(workflow, index)
+
+
+def get_next_step(step_key: WorkflowStepKey | str, draft: Any | None = None) -> WorkflowStep | None:
+    try:
+        key = WorkflowStepKey(step_key)
+    except ValueError as exc:
+        raise KeyError(f"Unknown workflow step: {step_key}") from exc
+    if key == WorkflowStepKey.EXTRACTION_REVIEW:
+        return _next_step_from(key, (), 0, draft)
+    workflow = get_visible_workflow(draft, current_step=key)
+    index = _step_index_in(workflow, key)
+    return _next_step_from(key, workflow, index, draft)
 
 
 def get_step_url(step_key: WorkflowStepKey | str, jurisdiction: str) -> str:
@@ -425,13 +458,20 @@ def get_workflow_context(
 ) -> dict[str, Any]:
     from efile.services.filing_guidance import filing_guidance
 
-    previous_step = get_previous_step(current_step, draft)
-    next_step = get_next_step(current_step, draft)
-    visible_workflow = get_visible_workflow(draft, current_step=current_step)
+    key = WorkflowStepKey(current_step)
+    visible_workflow = get_visible_workflow(draft, current_step=key)
+    current_index = _step_index_in(visible_workflow, key)
+    previous_step = _previous_step_from(visible_workflow, current_index)
+    next_step = _next_step_from(key, visible_workflow, current_index, draft)
 
     stages = tuple(dict.fromkeys(step.stage for step in visible_workflow))
-    current_stage = get_step(current_step).stage
+    current_stage = get_step(key).stage
     current_stage_index = stages.index(current_stage)
+    previous_url = get_step_url(previous_step.key, jurisdiction) if previous_step else None
+    if previous_step and previous_step.key == WorkflowStepKey.CASE_QUESTIONS and previous_url:
+        # Mark backward entry so case_questions redirects back to People rather
+        # than bouncing forward to Service if a stored flag is stale.
+        previous_url = f"{previous_url}?back=1"
 
     return {
         "filing_guidance": filing_guidance(draft, current_step, jurisdiction=jurisdiction),
@@ -452,6 +492,6 @@ def get_workflow_context(
         "workflow_current_step": get_step(current_step),
         "workflow_previous_step": previous_step,
         "workflow_next_step": next_step,
-        "workflow_previous_url": get_step_url(previous_step.key, jurisdiction) if previous_step else None,
+        "workflow_previous_url": previous_url,
         "workflow_next_url": get_step_url(next_step.key, jurisdiction) if next_step else None,
     }

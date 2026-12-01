@@ -39,6 +39,16 @@ def case_questions(request, jurisdiction):
     show_amount_field = needs_amount_in_controversy(draft)
     if not questions and not show_amount_field:
         return_to = return_target(request)
+        if request.method == "GET" and request.GET.get("back") == "1" and not return_to:
+            # Reached via Back from Service when a stale flag pointed here:
+            # clear the flag and keep walking backward to People instead of
+            # bouncing forward to Service.
+            fields = dict(draft.supplemental_fields or {})
+            fields["_case_questions_required"] = False
+            draft.supplemental_fields = fields
+            draft.current_step = WorkflowStepKey.PARTIES
+            draft.save(update_fields=["supplemental_fields", "current_step", "updated_at"])
+            return redirect("parties", jurisdiction=jurisdiction)
         draft.current_step = continue_step(draft, return_to, WorkflowStepKey.SERVICE)
         draft.save(update_fields=["current_step", "updated_at"])
         return redirect(continue_url(draft, jurisdiction, return_to, WorkflowStepKey.SERVICE))

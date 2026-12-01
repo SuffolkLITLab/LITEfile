@@ -186,9 +186,21 @@
                 <p class="mt-2">{% translate "Preparing your payment choice…" %}</p>
             </div>
             <div class="workflow-actions">
-                <a class="btn btn-outline-secondary" href="{{ workflow_previous_url }}">
-                    <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}
-                </a>
+                {% if return_to == "review" %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'case_review' jurisdiction %}">
+                        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back to review" %}
+                    </a>
+                {% elif return_to == "handoff" and handoff_draft_id %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'handoff_review' handoff_draft_id %}">
+                        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}
+                    </a>
+                {% else %}
+                    <a class="btn btn-outline-secondary" href="{{ workflow_previous_url }}">
+                        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}
+                    </a>
+                {% endif %}
                 <button class="btn btn-primary" id="submitButton" type="submit" disabled>
                     {% translate "Review your filing" %} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
                 </button>
