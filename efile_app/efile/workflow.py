@@ -280,6 +280,8 @@ def get_step_index(
 def get_previous_step(step_key: WorkflowStepKey | str, draft: Any | None = None) -> WorkflowStep | None:
     workflow = get_visible_workflow(draft, current_step=step_key)
     index = get_step_index(step_key, draft)
+    if WorkflowStepKey(step_key) == WorkflowStepKey.PARTIES:
+        return get_step(WorkflowStepKey.ORGANIZE_DOCUMENTS)
     if index == 0:
         return None
     return workflow[index - 1]

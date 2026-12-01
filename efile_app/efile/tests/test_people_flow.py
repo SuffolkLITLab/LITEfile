@@ -919,7 +919,7 @@ def test_party_details_removes_the_party_and_keeps_the_review_detour(client, peo
 
 
 @pytest.mark.django_db
-def test_people_back_link_does_not_skip_complete_contact_details(client, people_draft):
+def test_people_back_returns_to_organize_and_contact_details_remain_editable(client, people_draft):
     from bs4 import BeautifulSoup
 
     reviewed_document(draft=people_draft, role=FilingDocument.Role.LEAD, name="Petition.pdf")
@@ -939,9 +939,11 @@ def test_people_back_link_does_not_skip_complete_contact_details(client, people_
         page = client.get(reverse("parties", kwargs={"jurisdiction": "illinois"}))
     soup = BeautifulSoup(page.content, "html.parser")
     back = next(a for a in soup.select(".workflow-actions a") if a.get_text(strip=True) == "Back")
-    assert "edit=1" in back["href"]
+    assert reverse("organize_documents", kwargs={"jurisdiction": "illinois"}) in back["href"]
+    edit = next(a for a in soup.select("a") if a.get_text(strip=True) == "Edit your contact information")
+    assert "edit=1" in edit["href"]
     with patch("efile.views.your_information.cached_account_profile", return_value=None):
-        response = client.get(back["href"])
+        response = client.get(edit["href"])
     assert response.status_code == 200
     soup = BeautifulSoup(response.content, "html.parser")
     back = next(a for a in soup.select(".workflow-actions a") if a.get_text(strip=True) == "Back")

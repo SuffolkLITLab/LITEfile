@@ -388,8 +388,11 @@ async function main() {
         name: "Back",
         exact: true
     });
-    await back.click();
+    await page.getByRole("link", {
+        name: "Edit your contact information"
+    }).click();
     await page.waitForURL(/your-information/);
+    await page.goto(config.baseUrl + config.peopleUrl);
     await back.click();
     await page.locator("#organize-documents-form").waitFor();
     assert.deepEqual(errors, []);
