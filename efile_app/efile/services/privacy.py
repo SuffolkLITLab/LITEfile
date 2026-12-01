@@ -112,7 +112,7 @@ def preview(request):
         blockers.append("scope_changed")
     if request.account_wide and any(
         relation.exclude(jurisdiction=request.jurisdiction).exists()
-        for relation in (user.filing_drafts, user.filing_plans, user.archived_cases)
+        for relation in (user.filing_drafts, user.filing_plans, user.archived_cases, user.feedback)
     ):
         blockers.append("cross_jurisdiction_data")
     if drafts.filter(status__in=["submitting", "error"]).exists():
@@ -140,6 +140,7 @@ def preview(request):
         "handoffs": sum(int(hasattr(draft, "handoff")) for draft in drafts),
         "plans": user.filing_plans.count() if request.account_wide else 0,
         "archived_cases": user.archived_cases.count() if request.account_wide else 0,
+        "feedback": user.feedback.count() if request.account_wide else 0,
         "objects": len(keys),
         "shared_objects": len(shared_keys),
         "sessions": len(account_sessions(user, None if request.account_wide else ids)),

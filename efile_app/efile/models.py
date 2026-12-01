@@ -902,3 +902,33 @@ from efile.staff_models import (  # noqa: E402,F401
     UsageEvent,
     UsageMatter,
 )
+
+
+class UserFeedback(models.Model):
+    """Optional account-owned feedback, restricted to jurisdiction account staff."""
+
+    from efile.feedback import PAGES, RATINGS
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="feedback")
+    jurisdiction = models.CharField(max_length=40)
+    token = models.UUIDField()
+    rating = models.PositiveSmallIntegerField(choices=RATINGS)
+    page = models.CharField(max_length=40, choices=PAGES, default="general")
+    comment = models.TextField(max_length=2000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviewed_feedback",
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["user", "token"], name="feedback_submission_once"),
+            models.CheckConstraint(condition=models.Q(rating__gte=1, rating__lte=5), name="feedback_rating_range"),
+        ]
+        indexes = [models.Index(fields=["jurisdiction", "reviewed_at", "created_at"], name="feedback_scope_review")]

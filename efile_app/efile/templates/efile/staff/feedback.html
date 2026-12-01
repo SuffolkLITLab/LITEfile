@@ -1,0 +1,28 @@
+{% extends "efile/staff/base.html" %}
+{% block staff_content %}
+    <p>Feedback is optional and linked to an account. Comments may contain private information. Only account staff for the relevant jurisdiction can read them.</p>
+    <p><a href="{% url 'litefile_staff:feedback' %}">Unreviewed feedback</a> · <a href="?status=all">All feedback</a></p>
+    {% for entry in feedback %}
+        <section class="module" aria-labelledby="feedback-{{ entry.pk }}">
+            <h2 id="feedback-{{ entry.pk }}">{{ entry.get_rating_display }} — {{ entry.get_page_display }}</h2>
+            <p>{{ entry.created_at }} · {{ entry.jurisdiction }} · <a href="{% url 'litefile_staff:account' entry.user_id %}">Account #{{ entry.user_id }}</a></p>
+            {% if entry.comment %}<div>{{ entry.comment|linebreaksbr }}</div>{% else %}<p>No comment provided.</p>{% endif %}
+            {% if entry.reviewed_at %}
+                <p>Reviewed {{ entry.reviewed_at }}</p>
+            {% else %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="feedback_id" value="{{ entry.pk }}" />
+                    <button type="submit">Mark reviewed</button>
+                </form>
+            {% endif %}
+        </section>
+    {% empty %}
+        <p>No feedback to show.</p>
+    {% endfor %}
+    <nav aria-label="Feedback pages">
+        {% if feedback.has_previous %}<a href="?page={{ feedback.previous_page_number }}{% if show_all %}&amp;status=all{% endif %}">Previous</a>{% endif %}
+        <span>Page {{ feedback.number }} of {{ feedback.paginator.num_pages }}</span>
+        {% if feedback.has_next %}<a href="?page={{ feedback.next_page_number }}{% if show_all %}&amp;status=all{% endif %}">Next</a>{% endif %}
+    </nav>
+{% endblock staff_content %}

@@ -13,6 +13,7 @@ from django.contrib.sessions.models import Session
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,7 +24,7 @@ from django.utils.html import format_html
 from django_otp.admin import OTPAdminSite
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
-from efile.models import FilingCodeJob, FilingDraft, PrivacyRequest, StaffRoleGrant, UserProfile
+from efile.models import FilingCodeJob, FilingDraft, PrivacyRequest, StaffRoleGrant, UserFeedback, UserProfile
 from efile.services.analytics import collection_health, report_rows
 from efile.services.privacy import account_sessions, audit, create_request, preview, process_request, verify_request
 from efile.services.submission_outcomes import unconfirmed_submissions
@@ -52,6 +53,10 @@ class RequestForm(forms.Form):
         label="Or select individual filings",
         help_text="Keep the account and remove only these filings. These choices are ignored when deleting the whole account.",
     )
+
+
+class FeedbackReviewForm(forms.Form):
+    feedback_id = forms.IntegerField(min_value=1)
 
 
 class ReportForm(forms.Form):
@@ -140,6 +145,7 @@ class StaffSite(OTPAdminSite):
             path("requests/", self.admin_view(self.requests), name="requests"),
             path("requests/<int:request_id>/", self.admin_view(self.privacy_request), name="privacy_request"),
             path("analytics/", self.admin_view(self.analytics), name="analytics"),
+            path("feedback/", self.admin_view(self.feedback), name="feedback"),
             path("authenticator/<int:account_id>/", self.admin_view(self.authenticator), name="authenticator"),
             path("filing-codes/", self.admin_view(self.filing_codes), name="filing_codes"),
         ]
@@ -147,6 +153,37 @@ class StaffSite(OTPAdminSite):
 
     def page(self, request, template, **context):
         return render(request, f"efile/staff/{template}.html", {**self.each_context(request), **context})
+
+    def feedback(self, request):
+        scopes = jurisdictions_for(request.user, "accounts")
+        if not scopes:
+            raise PermissionDenied
+        rows = UserFeedback.objects.filter(jurisdiction__in=scopes)
+        if request.method == "POST":
+            form = FeedbackReviewForm(request.POST)
+            if not form.is_valid():
+                return HttpResponse("Invalid feedback selection", status=400)
+            entry = get_object_or_404(rows, pk=form.cleaned_data["feedback_id"])
+            require_scope(request.user, entry.jurisdiction, "accounts")
+            with transaction.atomic():
+                changed = rows.filter(pk=entry.pk, reviewed_at__isnull=True).update(
+                    reviewed_at=timezone.now(),
+                    reviewed_by=request.user,
+                )
+                if changed:
+                    audit(request.user, entry.jurisdiction, "feedback_review", "reviewed", counts={"feedback": 1})
+            return redirect("litefile_staff:feedback")
+        if request.GET.get("status") != "all":
+            rows = rows.filter(reviewed_at__isnull=True)
+        for scope in scopes:
+            audit(request.user, scope, "feedback_list", "viewed")
+        return self.page(
+            request,
+            "feedback",
+            title="User feedback",
+            feedback=Paginator(rows, 25).get_page(request.GET.get("page")),
+            show_all=request.GET.get("status") == "all",
+        )
 
     def accounts(self, request):
         scopes = jurisdictions_for(request.user, "accounts")

@@ -111,3 +111,16 @@ application deleting a row does not prove every copy has been erased.
 Use the runbook for bootstrap/reset commands, local synthetic seeding, workers,
 retention and restore details. Record enablement evidence, assignments and the next
 review here through the register; this documentation does not approve those policies.
+
+
+## Review user feedback
+
+Staff with an Account management grant can open **User feedback** in Staff tools
+for their jurisdictions. Aggregate reporting alone does not grant access to
+feedback comments. The inbox shows unreviewed feedback first; **All feedback**
+also shows reviewed entries. Mark an entry reviewed after reading it. Access and
+review actions are audited without copying the comment into the audit log.
+
+Comments are account-linked operational data, not anonymous analytics. Do not
+copy private case details into public issues or reports. Account-wide deletion
+includes feedback; deleting only a filing does not delete account feedback.

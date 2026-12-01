@@ -21,6 +21,11 @@
         <div class="public-footer-links">
             <a href="{% if jurisdiction %}{% url 'jurisdiction_about' jurisdiction %}{% else %}{% url 'about' %}{% endif %}">{% translate "About LITEfile" %}</a>
             <a href="{% if jurisdiction %}{% url 'jurisdiction_terms_of_service' jurisdiction %}{% else %}{% url 'terms_of_service' %}{% endif %}">{% translate "Terms of Service and Privacy" %}</a>
+            {% if request.user.is_authenticated and jurisdiction == request.user.tyler_jurisdiction %}
+                <a href="{% url 'feedback' jurisdiction %}?source={{ request.resolver_match.url_name|urlencode }}"
+                   target="_blank"
+                   rel="noopener">{% translate "Give feedback (opens a new tab)" %}</a>
+            {% endif %}
             <a href="https://github.com/SuffolkLITLab/LITEFile">{% translate "GitHub" %}</a>
             {% if config.jurisdiction.help_url %}
                 <a href="{{ config.jurisdiction.help_url }}">{% translate "Get more help" %}</a>

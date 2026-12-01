@@ -55,6 +55,7 @@ USER_GUIDE_PAGES = {
     "efile_register": "create-account",
     "efile_password_reset": "sign-in#forgot-your-password",  # nosec B105 -- a guide page anchor, not a secret
     "efile_options": "start-filing",
+    "feedback": "get-help#share-feedback",
     "filing_path": "start-filing",
     "start_filing": "start-filing",
     "find_documents": "before-you-begin",
