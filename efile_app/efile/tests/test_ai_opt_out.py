@@ -248,13 +248,13 @@ def test_review_screen_credits_the_keyword_search_rather_than_a_reading(client, 
 
 
 @pytest.mark.django_db
-def test_saved_ai_preference_is_available_in_a_closed_disclosure(client, opted_out_draft):
+def test_upload_offers_future_filing_checkbox_without_a_disclosure(client, opted_out_draft):
     page = client.get(upload_url()).content.decode()
 
     # The optional preference is discoverable without changing the filing choice.
     assert 'id="ai-remember"' in page
-    assert '<details class="ai-remember" id="ai-remember">' in page
-    assert "AI preferences for future filings" in page
+    assert '<details class="ai-remember"' not in page
+    assert "AI preferences for future filings" not in page
     assert "Use this choice for future filings" in page
     assert 'id="ai-remember-choice" />' in page
 
@@ -319,7 +319,9 @@ def test_the_upload_page_says_when_a_standing_preference_is_in_force(client, opt
 
     page = client.get(upload_url()).content.decode()
 
-    assert "Saved: new filings start with AI off" in page
+    from bs4 import BeautifulSoup
+
+    assert BeautifulSoup(page, "html.parser").select_one("#ai-remember-choice[checked]")
 
 
 @pytest.mark.django_db
