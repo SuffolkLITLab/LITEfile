@@ -303,3 +303,31 @@ def test_unconfirmed_case_lookup_review_detour_back_goes_to_extraction_review(cl
     back = _back_href(response)
     assert urlsplit(back).path == reverse("extraction_review", kwargs={"jurisdiction": "illinois"})
     assert "return_to=review" in back
+
+
+@pytest.mark.django_db
+def test_document_checklist_review_detour_has_distinct_back_and_submit_labels(client, django_user_model):
+    _setup_signed_in_draft(client, django_user_model, username="checklist_labels_user", existing_case=ExistingCase.NEW)
+    with patch("efile.views.document_checklist.draft_unavailable_message", return_value=""):
+        response = client.get(reverse("document_checklist", kwargs={"jurisdiction": "illinois"}) + "?return_to=review")
+    assert response.status_code == 200
+    soup = BeautifulSoup(response.content, "html.parser")
+    back_link = soup.select_one(".workflow-actions a")
+    submit_button = soup.select_one(".workflow-actions button[type='submit']")
+    assert back_link is not None and back_link.get_text(" ", strip=True) == "Back to review"
+    assert submit_button is not None and submit_button.get_text(" ", strip=True) == "Save and continue"
+
+
+@pytest.mark.django_db
+def test_case_confirmation_recovery_redirects_preserve_return_to(client, django_user_model):
+    draft = _setup_signed_in_draft(
+        client, django_user_model, username="confirmation_recovery_user", existing_case=ExistingCase.EXISTING
+    )
+    draft.previous_case_id = ""
+    draft.docket_number = ""
+    draft.save(update_fields=["previous_case_id", "docket_number"])
+
+    response = client.get(reverse("case_confirmation", kwargs={"jurisdiction": "illinois"}) + "?return_to=review")
+    assert response.status_code == 302
+    assert urlsplit(response.url).path == reverse("case_lookup", kwargs={"jurisdiction": "illinois"})
+    assert "return_to=review" in response.url
