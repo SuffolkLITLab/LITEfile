@@ -39,10 +39,12 @@ def case_confirmation(request, jurisdiction):
         workflow_version=2,
     )
     if draft.existing_case != ExistingCase.EXISTING:
-        return redirect("document_checklist", jurisdiction=jurisdiction)
+        return redirect(
+            with_return_to(get_step_url(WorkflowStepKey.DOCUMENT_CHECKLIST, jurisdiction), return_target(request))
+        )
     if not draft.previous_case_id or not draft.docket_number:
         messages.error(request, "Find your court case before confirming it.")
-        return redirect("case_lookup", jurisdiction=jurisdiction)
+        return redirect(with_return_to(get_step_url(WorkflowStepKey.CASE_LOOKUP, jurisdiction), return_target(request)))
 
     availability_message = draft_unavailable_message(draft)
     confirming = request.method == "POST" and request.POST.get("confirmed") == "yes"
@@ -71,7 +73,11 @@ def case_confirmation(request, jurisdiction):
                 confirm_case(draft)
             except CaseImportError as error:
                 messages.error(request, str(error))
-                return redirect("case_confirmation", jurisdiction=jurisdiction)
+                return redirect(
+                    with_return_to(
+                        get_step_url(WorkflowStepKey.CASE_CONFIRMATION, jurisdiction), return_target(request)
+                    )
+                )
             if message := draft_unavailable_message(draft):
                 return unavailable_response(request, draft, message)
             # The filer has just told us which court case this matter is. Keep
@@ -110,7 +116,11 @@ def case_confirmation(request, jurisdiction):
 
 
 def _render(request, jurisdiction, draft, import_error, availability_message, status=200):
+    format_note = request.session.get(f"case_lookup_format_{draft.pk}", [])
     context = {
+        "entered_case_number": format_note[2]
+        if format_note[:2] == [draft.previous_case_id, draft.docket_number]
+        else "",
         "is_logged_in": True,
         "filing_draft": draft_snapshot(draft),
         "case": draft,

@@ -335,6 +335,12 @@ async function main() {
     try {
         // 9. A missing document added on the checklist is checked there.
         const checklist = config.baseUrl + config.checklistUrl;
+        await page.goto(checklist + "&return_to=review");
+        await page.getByRole("link", {
+            name: "Back to review",
+            exact: true
+        }).click();
+        await page.waitForURL(/\/review\//);
         const addMissing = async (file) => {
             await page.goto(checklist);
             await page.locator(".add-missing-toggle").click();
