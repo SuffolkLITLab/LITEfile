@@ -4,6 +4,7 @@ API views for Suffolk LIT Lab integration
 
 import json
 import logging
+import re
 
 import requests
 from django.conf import settings
@@ -11,6 +12,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from requests.exceptions import RequestException
 
+from efile.services.existing_cases import docket_key, text
 from efile.utils.case_data_utils import get_case_data, update_case_data
 from efile.utils.efsp_security import validated_code, validated_jurisdiction
 from efile.utils.jurisdiction_stuff import get_jurisdiction_from_request, get_jurisdiction_token, has_jurisdiction_login
@@ -32,6 +34,45 @@ def set_access_control_headers(response):
     response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     response["Access-Control-Allow-Headers"] = "Content-Type, X-CSRFToken"
     return response
+
+
+def docket_spellings(number, state):
+    """Keep the original first and only vary recognized docket fields."""
+    original = number.strip()
+    compact = re.sub(r"[\s-]+", "", original).upper()
+    candidates = [original, compact]
+    match = re.fullmatch(r"0*((?:19|20)[0-9]{2})0*([A-Z]{1,4})([0-9]{1,8})", compact)
+    if state == "illinois" and match:
+        year, division, serial = match.groups()
+        digits = serial.lstrip("0") or "0"
+        for suffix in dict.fromkeys([serial, digits, digits.zfill(6)]):
+            candidates.extend([f"{year}{division}{suffix}", f"{year}-{division}-{suffix}"])
+    return list(dict.fromkeys(candidates))
+
+
+def lookup_docket_records(url, headers, number, state):
+    for index, spelling in enumerate(docket_spellings(number, state)):
+        response = requests.get(
+            url, params={"docket_number": spelling}, headers=headers, timeout=30, allow_redirects=False
+        )
+        if response.status_code == 404:
+            continue
+        response.raise_for_status()
+        records = response.json()
+        if not records:
+            continue
+        if not index and len(records) == 1:
+            return records
+        matches = [
+            record
+            for record in records
+            if docket_key(text(record.get("value", record).get("caseDocketID"))) == docket_key(spelling)
+        ]
+        if len(matches) == 1:
+            return matches
+        if len(matches) > 1:
+            break
+    return []
 
 
 @require_http_methods(["GET", "POST", "OPTIONS"])
@@ -78,11 +119,6 @@ def lookup_case(request):
             return JsonResponse({"success": False, "error": "Sign in to this jurisdiction first."}, status=401)
         api_url = f"{settings.EFSP_URL}/jurisdictions/{state}/cases/courts/{court}/cases"
 
-        # Add query parameter for docket number
-        params = {"docket_number": case_number}
-
-        logger.info(f"Looking up case {case_number} in court {court} at {api_url}")
-
         # Get authentication credentials dynamically
         tyler_token = get_tyler_token(request, state)
 
@@ -97,11 +133,7 @@ def lookup_case(request):
                 state,
             )
 
-        # Make the API request - using GET with query parameters
-        response = requests.get(api_url, params=params, headers=headers, timeout=30, allow_redirects=False)
-
-        response.raise_for_status()
-        api_data = response.json()
+        api_data = lookup_docket_records(api_url, headers, case_number, state)
 
         # Extract relevant information from the eFile API response
         # The response should be an array of case objects

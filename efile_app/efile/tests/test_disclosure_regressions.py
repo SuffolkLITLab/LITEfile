@@ -334,6 +334,26 @@ def test_case_lookup_accepts_literal_court_codes_and_uses_query_params(signed_in
     assert get.call_args.kwargs["allow_redirects"] is False
 
 
+@pytest.mark.parametrize("entered", ["2024 SC 43", "020240SC000043"])
+def test_case_lookup_retries_illinois_docket_spacing_and_zero_padding(signed_in, entered):
+    client, _ = signed_in
+
+    def lookup(url, *, params, **kwargs):
+        response = Mock(status_code=200)
+        spelling = params["docket_number"]
+        response.json.return_value = (
+            [{"caseTrackingID": "found", "caseDocketID": spelling}] if spelling == "2024-SC-000043" else []
+        )
+        return response
+
+    with patch("efile.api.suffolk_api_views.requests.get", side_effect=lookup) as get:
+        response = client.get(
+            "/api/suffolk/lookup-case/", {"jurisdiction": "illinois", "court": "lake", "caseNumber": entered}
+        )
+    assert get.call_args_list[0].kwargs["params"]["docket_number"] == entered
+    assert response.json()["caseInfo"]["caseDocketID"] == "2024-SC-000043"
+
+
 @pytest.mark.parametrize("value", ["..", ".", "%2e%2e", "court/../other", "court?query", "court#fragment"])
 def test_credentialed_service_paths_reject_nonliteral_codes(signed_in, value):
     client, draft = signed_in
