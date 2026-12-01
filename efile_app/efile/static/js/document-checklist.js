@@ -10,15 +10,12 @@
         const limits = window.UploadLimits;
         return limits?.uploadProblem(input.files, limits.limitsFrom(input)) || "";
     };
-    // A file picked for one checklist item posts with its own form. Marking the
-    // input invalid stops that form before the file is sent.
     document.querySelectorAll('input[type="file"][name="document"]').forEach((input) => {
+        const error = document.getElementById(input.getAttribute("aria-describedby"));
         input.addEventListener("change", () => {
-            input.setCustomValidity(problemWith(input));
-            if (!input.reportValidity()) {
-                input.value = "";
-                input.setCustomValidity("");
-            }
+            const problem = problemWith(input);
+            error.textContent = problem;
+            if (problem) input.value = "";
         });
     });
 
