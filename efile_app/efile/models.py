@@ -642,6 +642,7 @@ class DocumentPreparationJob(models.Model):
         CANCELLED = "cancelled", "Cancelled"
 
     draft = models.ForeignKey(FilingDraft, on_delete=models.CASCADE, related_name="preparation_jobs")
+    defer_extraction = models.BooleanField(default=False)
     request_token = models.UUIDField()
     fingerprint = models.CharField(max_length=64)
     document_fingerprint = models.CharField(max_length=64)

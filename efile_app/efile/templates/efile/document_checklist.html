@@ -109,7 +109,9 @@
                                                        name="document"
                                                        data-max-file-bytes="{{ max_file_size_bytes }}"
                                                        accept=".pdf,.doc,.docx"
+                                                       aria-describedby="file-error-{{ item.id }}"
                                                        form="attach-form-{{ item.id }}" />
+                                                <span class="text-danger" id="file-error-{{ item.id }}" role="alert"></span>
                                             </label>
                                             {% if documents %}
                                                 <label class="form-field">
@@ -190,15 +192,11 @@
                 {% endfor %}
             </ul>
         {% endif %}
-        <button class="add-missing-toggle"
-                type="button"
-                data-bs-toggle="collapse"
-                data-bs-target="#missing-document-state"
-                aria-expanded="false">
-            <i class="fa-solid fa-plus" aria-hidden="true"></i> {% translate "Add a missing document" %}
-        </button>
-        <div class="collapse missing-document-state" id="missing-document-state">
-            <form id="checklist-upload-form" enctype="multipart/form-data">
+        <details id="missing-document-state">
+            <summary class="add-missing-toggle">{% translate "Add a missing document" %}</summary>
+            <form id="checklist-upload-form"
+                  class="missing-document-state"
+                  enctype="multipart/form-data">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="upload" />
                 <label for="checklist-documents" class="form-label">
@@ -228,7 +226,7 @@
                      hidden></div>
                 <button class="btn btn-outline-primary mt-3" type="submit">{% translate "Add documents" %}</button>
             </form>
-        </div>
+        </details>
         <form method="post" id="checklist-confirm-form">
             {% csrf_token %}
             <input type="hidden" name="return_to" value="{{ return_to }}" />
@@ -237,14 +235,22 @@
                     {% translate "Check each new file above before you continue." %}
                 </p>
             {% endif %}
+            <p id="attachment-pending" role="status" hidden>{% translate "Add the selected file before continuing." %}</p>
             <div class="workflow-actions">
-                <a class="btn btn-outline-secondary"
-                   href="{% url 'extraction_review' jurisdiction %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% if return_to == "review" %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'case_review' jurisdiction %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back to review" %}</a>
+                {% elif return_to == "handoff" and handoff_draft_id %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'handoff_review' handoff_draft_id %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% else %}
+                    <a class="btn btn-outline-secondary" href="{{ workflow_previous_url }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% endif %}
                 <button class="btn btn-primary"
                         type="submit"
                         {% if document_checks %}disabled aria-describedby="checks-pending"{% endif %}>
                     {% if return_to == "review" %}
-                        {% translate "Back to review" %}
+                        {% translate "Save and continue" %}
                     {% else %}
                         {% translate "Continue to organize" %}
                     {% endif %}

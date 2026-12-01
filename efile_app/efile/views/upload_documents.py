@@ -129,7 +129,7 @@ def upload_documents(request, jurisdiction):
             return JsonResponse(
                 {"success": False, "error": "Wait for preparation or remove the pending upload first."}, status=409
             )
-        if action == "ai_preference":
+        if action in {"ai_preference", "confirm_analysis"}:
             # The filer changed their mind after uploading. Drop what AI read
             # from the document before re-reading it the way they now want it
             # read, so an answer from the old mode is never left on the screen.
@@ -143,14 +143,18 @@ def upload_documents(request, jurisdiction):
                     draft.ai_assistance_opted_out = opted_out
                     draft.extracted_guesses = {}
                     draft.save(update_fields=["ai_assistance_opted_out", "extracted_guesses", "updated_at"])
-                    if lead is not None:
-                        queue_document_extraction(lead)
+                start_reading = lead is not None and (
+                    (changed and extraction_for_document(lead) is not None)
+                    or (action == "confirm_analysis" and extraction_for_document(lead) is None)
+                )
+                if start_reading:
+                    queue_document_extraction(lead)
             return JsonResponse(
                 {
                     "success": True,
                     "ai_opted_out": opted_out,
                     "remembered": remembered,
-                    "reanalyzing": changed and lead is not None,
+                    "reanalyzing": start_reading,
                 }
             )
         if action == "remove":
@@ -159,6 +163,9 @@ def upload_documents(request, jurisdiction):
             if document is None:
                 return JsonResponse({"success": False, "error": "Document not found."}, status=404)
             removed_lead = document.role == FilingDocument.Role.LEAD
+            had_analysis = removed_lead and (
+                extraction_for_document(document) is not None or bool(draft.extracted_guesses)
+            )
             storage_keys = document_storage_keys(document)
             promote_document = None
             other_documents = FilingDocument.objects.filter(draft=draft).exclude(pk=document.pk)
@@ -172,7 +179,8 @@ def upload_documents(request, jurisdiction):
                 replacement.role = FilingDocument.Role.LEAD
                 replacement.sort_order = 0
                 replacement.save(update_fields=["role", "sort_order", "updated_at"])
-                queue_document_extraction(replacement)
+                if had_analysis:
+                    queue_document_extraction(replacement)
             if removed_lead and draft.extracted_guesses:
                 draft.extracted_guesses = {}
                 draft.save(update_fields=["extracted_guesses", "updated_at"])
@@ -192,13 +200,15 @@ def upload_documents(request, jurisdiction):
             return JsonResponse(
                 {"success": False, "error": "Choose at least one PDF or Word document to upload."}, status=400
             )
-        # Saved before the upload, because uploading the lead queues the
-        # analysis that this choice decides the shape of.
-        opted_out = _opted_out(request)
-        _apply_remembered_choice(request, opted_out)
-        if draft.ai_assistance_opted_out != opted_out:
-            draft.ai_assistance_opted_out = opted_out
-            draft.save(update_fields=["ai_assistance_opted_out", "updated_at"])
+        defer_extraction = request.POST.get("defer_extraction") == "yes"
+        # A deferred transfer only prepares files. Its possibly stale form
+        # must never overwrite a newer filing or account preference.
+        if not defer_extraction:
+            opted_out = _opted_out(request)
+            _apply_remembered_choice(request, opted_out)
+            if draft.ai_assistance_opted_out != opted_out:
+                draft.ai_assistance_opted_out = opted_out
+                draft.save(update_fields=["ai_assistance_opted_out", "updated_at"])
         try:
             if settings.DOCUMENT_PREPARATION_ASYNC:
                 job = enqueue_preparation(
@@ -206,6 +216,7 @@ def upload_documents(request, jurisdiction):
                     uploaded_files,
                     request.POST.get("upload_request_token"),
                     request.POST.get("replace_document_id"),
+                    defer_extraction=defer_extraction,
                 )
                 return JsonResponse(
                     {
@@ -221,7 +232,11 @@ def upload_documents(request, jurisdiction):
                     status=202,
                 )
             upload_data = upload_files(
-                draft, uploaded_files, jurisdiction, replace_document_id=request.POST.get("replace_document_id")
+                draft,
+                uploaded_files,
+                jurisdiction,
+                replace_document_id=request.POST.get("replace_document_id"),
+                defer_extraction=defer_extraction,
             )
         except DocumentWorkersUnavailable as error:
             return JsonResponse(
@@ -264,6 +279,7 @@ def upload_documents(request, jurisdiction):
         "is_logged_in": True,
         "filing_draft": draft_snapshot(draft),
         "documents": documents,
+        "awaiting_confirmation": lead is not None and extraction is None,
         "has_lead_document": lead is not None and preparation_job is None,
         "extraction": extraction,
         "extraction_pending": preparation_job is None
