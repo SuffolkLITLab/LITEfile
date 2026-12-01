@@ -117,7 +117,8 @@ review here through the register; this documentation does not approve those poli
 
 Staff with an Account management grant can open **User feedback** in Staff tools
 for their jurisdictions. Aggregate reporting alone does not grant access to
-feedback comments. The inbox shows unreviewed feedback first; **All feedback**
+feedback comments. The screen label records where the user opened feedback; users do not choose it.
+The inbox shows unreviewed feedback first; **All feedback**
 also shows reviewed entries. Mark an entry reviewed after reading it. Access and
 review actions are audited without copying the comment into the audit log.
 

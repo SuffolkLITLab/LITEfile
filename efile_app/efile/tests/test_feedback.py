@@ -34,7 +34,6 @@ def form_data(client, **overrides):
     return {
         "token": response.context["form"]["token"].value(),
         "rating": 4,
-        "page": "upload_documents",
         "comment": "Easy to use",
         **overrides,
     }
@@ -53,7 +52,9 @@ def staff_client(user):
 
 def test_optional_form_submission_and_duplicate_refresh(client, user):
     response = client.get(feedback_url() + "?source=upload_documents")
-    assert response.context["form"]["page"].value() == "upload_documents"
+    assert "page" not in response.context["form"].fields
+    receipt = signing.loads(response.context["form"]["token"].value(), salt=SIGNING_SALT)
+    assert receipt["page"] == "upload_documents"
     assert "no-store" in response["Cache-Control"]
     data = form_data(client)
     for _ in range(2):
@@ -68,7 +69,7 @@ def test_optional_form_submission_and_duplicate_refresh(client, user):
 
 @pytest.mark.parametrize(
     "changes",
-    [{"rating": 0}, {"rating": 6}, {"comment": "x" * 2001}, {"page": "https://evil.example"}, {"token": "tampered"}],
+    [{"rating": 0}, {"rating": 6}, {"comment": "x" * 2001}, {"token": "tampered"}],
 )
 def test_validation_rejects_invalid_data_without_saving(client, user, changes):
     response = client.post(feedback_url(), form_data(client, **changes))
@@ -107,7 +108,7 @@ def test_rate_limit_preserves_comment_but_allows_duplicate_receipt(client, user)
 
 @pytest.mark.parametrize("already_sent", [False, True])
 def test_expired_feedback_preserves_answers_and_receipt_for_retry(client, user, already_sent):
-    data = form_data(client, comment="Please keep my feedback", rating=2, page="case_review")
+    data = form_data(client, comment="Please keep my feedback", rating=2)
     receipt = signing.loads(data["token"], salt=SIGNING_SALT)
     if already_sent:
         assert client.post(feedback_url(), data).status_code == 302
@@ -120,13 +121,14 @@ def test_expired_feedback_preserves_answers_and_receipt_for_retry(client, user, 
     form = response.context["form"]
     assert form["comment"].value() == data["comment"]
     assert form["rating"].value() == "2"
-    assert form["page"].value() == "case_review"
+    assert "page" not in form.fields
     data["token"] = form["token"].value()
     assert signing.loads(data["token"], salt=SIGNING_SALT, max_age=86400) == receipt
     for _ in range(2):
         assert client.post(feedback_url(), data).status_code == 302
     assert UserFeedback.objects.count() == 1
     assert UserFeedback.objects.get().comment == "Please keep my feedback"
+    assert UserFeedback.objects.get().page == "upload_documents"
 
 
 def test_invalid_feedback_receipt_refreshes_without_saving_or_reusing_another_account(client, user, django_user_model):
@@ -188,3 +190,60 @@ def test_account_deletion_includes_feedback_but_filing_deletion_does_not(user, d
     assert UserFeedback.objects.count() == 1
     user.delete()
     assert not UserFeedback.objects.exists()
+
+
+def test_launch_page_is_signed_and_posted_page_cannot_replace_it(client, user):
+    data = form_data(client, page="case_review")
+    response = client.post(feedback_url(), data, HTTP_ACCEPT="application/json")
+    assert response.json() == {"success": True}
+    assert UserFeedback.objects.get().page == "upload_documents"
+
+
+def test_unknown_launch_page_does_not_collect_a_url(client, user):
+    response = client.get(feedback_url(), {"source": "https://example.com/private-case"})
+    receipt = signing.loads(response.context["form"]["token"].value(), salt=SIGNING_SALT)
+    assert receipt["page"] == "general"
+
+
+def test_inline_errors_preserve_answers_and_allow_retry(client, user):
+    data = form_data(client, rating=6, comment="Keep this comment")
+    response = client.post(feedback_url(), data, HTTP_ACCEPT="application/json")
+    assert response.status_code == 400
+    assert response.json()["success"] is False
+    assert "Keep this comment" in response.json()["form_html"]
+    assert not UserFeedback.objects.exists()
+    data["rating"] = 3
+    for _ in range(2):
+        assert client.post(feedback_url(), data, HTTP_ACCEPT="application/json").json() == {"success": True}
+    assert UserFeedback.objects.count() == 1
+
+
+def test_confirmation_feedback_is_below_main_actions_and_does_not_change_filing(client, user):
+    from efile.tests.test_document_extractions import authorize
+
+    draft = FilingDraft.objects.create(
+        user=user,
+        jurisdiction="illinois",
+        status="submitted",
+        workflow_version=2,
+        submission_response={"envelope_id": "synthetic-envelope"},
+    )
+    authorize(client, draft)
+    response = client.get(reverse("filing_confirmation", args=["illinois"]) + f"?draft={draft.pk}")
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert page.index("confirmation-actions") < page.index("data-inline-feedback")
+    assert "Give feedback (opens a new tab)" in page
+    assert 'name="page"' not in page
+    from bs4 import BeautifulSoup
+
+    token_field = BeautifulSoup(page, "html.parser").select_one('[data-feedback-form] [name="token"]')
+    assert token_field is not None
+    token = token_field["value"]
+    assert signing.loads(token, salt=SIGNING_SALT)["page"] == "filing_confirmation"
+    assert client.post(
+        feedback_url(), {"token": token, "rating": 5, "comment": "Clear"}, HTTP_ACCEPT="application/json"
+    ).json()["success"]
+    draft.refresh_from_db()
+    assert draft.status == "submitted" and draft.submission_response == {"envelope_id": "synthetic-envelope"}
+    assert UserFeedback.objects.get().page == "filing_confirmation"

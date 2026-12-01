@@ -12,6 +12,7 @@ and archiving the ones the filer is done watching.
 from unittest.mock import patch
 
 import pytest
+from bs4 import BeautifulSoup
 from django.urls import reverse
 
 from efile.models import ArchivedCase
@@ -303,7 +304,7 @@ def test_filing_tracker_template_has_one_accessible_status_and_compact_progress(
         response = client.get(url)
     content = response.content.decode()
     assert response.status_code == 200
-    assert content.count('role="status"') == 1
+    assert len(BeautifulSoup(content, "html.parser").select('.filing-tracker [role="status"]')) == 1
     assert 'aria-label="Filing progress"' in content
     assert 'aria-current="step"' in content
     assert 'aria-hidden="true">✓</span>' in content

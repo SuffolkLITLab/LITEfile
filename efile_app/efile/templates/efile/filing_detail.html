@@ -1,5 +1,6 @@
 {% load static %}
 {% load i18n %}
+{% load user_feedback %}
 <!DOCTYPE html>
 <html lang="en">
     <head>
@@ -195,6 +196,9 @@
                     {% endif %}
                     <a href="{% url 'filing_statuses' jurisdiction %}"
                        class="btn btn-outline-secondary mb-3">{% translate "Back to my cases" %}</a>
+                    {% if filing %}
+                        {% inline_feedback "filing_detail" %}
+                    {% endif %}
                 </div>
             </div>
         </div>

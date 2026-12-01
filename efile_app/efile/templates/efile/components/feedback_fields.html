@@ -1,0 +1,27 @@
+{% load i18n %}
+{% csrf_token %}
+{% if form.errors %}
+    <div class="alert alert-danger"
+         role="alert"
+         tabindex="-1"
+         data-feedback-errors>
+        {% translate "Please check your feedback below." %}
+        {{ form.non_field_errors }}
+    </div>
+{% endif %}
+{{ form.token }}
+{{ form.token.errors }}
+<fieldset class="mb-3">
+    <legend>{{ form.rating.label }}</legend>
+    {{ form.rating.errors }}
+    <div class="feedback-scale">
+        {% for choice in form.rating %}<label class="feedback-scale__choice">{{ choice.tag }}<span>{{ choice.choice_label }}</span></label>{% endfor %}
+    </div>
+</fieldset>
+<div class="mb-3">
+    {{ form.comment.label_tag }}
+    {{ form.comment.errors }}
+    {{ form.comment }}
+    <p id="id_comment_helptext" class="small">{{ form.comment.help_text }}</p>
+</div>
+<button type="submit" class="btn btn-outline-secondary">{% translate "Send feedback" %}</button>

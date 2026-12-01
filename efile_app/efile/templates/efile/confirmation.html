@@ -1,6 +1,7 @@
 {% extends "efile/workflow_base.html" %}
 {% load static %}
 {% load i18n %}
+{% load user_feedback %}
 {% block title %}
     {% translate "Filing confirmation" %}
 {% endblock title %}
@@ -92,5 +93,6 @@
             <a href="{% url 'efile_options' jurisdiction %}"
                class="btn btn-outline-secondary">{% translate "Return to filing options" %}</a>
         </div>
+        {% inline_feedback "filing_confirmation" %}
     </section>
 {% endblock workflow_content %}

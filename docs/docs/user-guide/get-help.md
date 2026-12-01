@@ -78,10 +78,12 @@ information by email.
 ## Share feedback
 
 When you are signed in, select **Give feedback (opens a new tab)** at the bottom
-of a page. Choose how easy or difficult LITEfile was to use, select the part of
-the app you are commenting on, and optionally tell us what worked or could be
-improved. Select **Send feedback**. After the confirmation, close the tab to
-return to your filing.
+of a page. Choose how easy or difficult LITEfile was to use and optionally tell
+us what worked or could be improved. The form automatically records which
+screen you opened it from. Select **Send feedback**. After the confirmation, close the tab to
+return to your filing. You can also give feedback directly below the main
+actions on the submission confirmation or filing status page. Its thank-you
+message appears in place, so you can stay on that page.
 
 Feedback is optional and does not change or submit your filing. It is linked to
 your LITEfile account and can be read by authorized support staff for your

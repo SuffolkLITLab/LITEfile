@@ -1,5 +1,9 @@
 {% extends "efile/site_base.html" %}
 {% load i18n %}
+{% load static %}
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'css/feedback.css' %}" />
+{% endblock extra_css %}
 {% block title %}
     {% translate "Give feedback" %}
 {% endblock title %}
@@ -12,28 +16,8 @@
         <h1>{% translate "Give feedback" %}</h1>
         <p>{% translate "Tell us about your experience so we can improve LITEfile. Feedback is optional and does not affect your filing." %}</p>
         <p>{% translate "Feedback is linked to your LITEfile account and is visible to authorized support staff for your jurisdiction. It is not sent to the court. This form is not monitored for urgent help or legal advice, and we cannot promise a reply." %}</p>
-        <form method="post">
-            {% csrf_token %}
-            {{ form.non_field_errors }}
-            {{ form.token }}
-            {{ form.token.errors }}
-            <fieldset class="mb-4">
-                <legend>{{ form.rating.label }}</legend>
-                {{ form.rating.errors }}
-                {{ form.rating }}
-            </fieldset>
-            <div class="mb-4">
-                {{ form.page.label_tag }}
-                {{ form.page.errors }}
-                {{ form.page }}
-            </div>
-            <div class="mb-4">
-                {{ form.comment.label_tag }}
-                {{ form.comment.errors }}
-                {{ form.comment }}
-                <p id="id_comment_helptext">{{ form.comment.help_text }}</p>
-            </div>
-            <button type="submit" class="btn btn-primary">{% translate "Send feedback" %}</button>
+        <form method="post" class="feedback-form">
+            {% include "efile/components/feedback_fields.html" %}
         </form>
     {% endif %}
     <p class="mt-4"><a href="{% url 'efile_options' jurisdiction %}">{% translate "Return to LITEfile" %}</a></p>

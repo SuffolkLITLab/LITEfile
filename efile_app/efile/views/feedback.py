@@ -7,8 +7,9 @@ from django import forms
 from django.core import signing
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -29,17 +30,27 @@ class FeedbackForm(forms.Form):
         coerce=int,
         widget=forms.RadioSelect,
     )
-    page = forms.ChoiceField(
-        label=_("What is your feedback about?"), choices=PAGES, widget=forms.Select(attrs={"class": "form-select"})
-    )
     comment = forms.CharField(
         label=_("What worked well, or what could we improve? (optional)"),
         required=False,
         max_length=2000,
-        widget=forms.Textarea(attrs={"rows": 5, "class": "form-control"}),
+        widget=forms.Textarea(attrs={"rows": 3, "class": "form-control"}),
         help_text=_("Up to 2,000 characters. Do not include names, case numbers, or other private case details."),
     )
     token = forms.CharField(widget=forms.HiddenInput, max_length=1024)
+
+
+def new_feedback_form(user, jurisdiction, source):
+    """Bind a bounded launch-page name to the signed submission receipt."""
+    page = source if source in dict(PAGES) else "general"
+    return FeedbackForm(
+        initial={
+            "token": signing.dumps(
+                {"user": user.pk, "jurisdiction": jurisdiction, "nonce": str(uuid.uuid4()), "page": page},
+                salt=SIGNING_SALT,
+            )
+        }
+    )
 
 
 @never_cache
@@ -51,16 +62,12 @@ def feedback(request, jurisdiction):
         return redirect("efile_login", jurisdiction=jurisdiction)
     if request.user.tyler_jurisdiction != jurisdiction:
         raise PermissionDenied
-    initial = {
-        "page": request.GET.get("source") if request.GET.get("source") in dict(PAGES) else "general",
-        "token": signing.dumps(
-            {"user": request.user.pk, "jurisdiction": jurisdiction, "nonce": str(uuid.uuid4())}, salt=SIGNING_SALT
-        ),
-    }
-    form = FeedbackForm(request.POST if request.method == "POST" else None, initial=initial)
+    initial_form = new_feedback_form(request.user, jurisdiction, request.GET.get("source"))
+    form = FeedbackForm(request.POST) if request.method == "POST" else initial_form
+    wants_json = request.headers.get("Accept") == "application/json"
     status = 200
     if request.method == "POST" and form.is_valid():
-        retry_token = initial["token"]
+        retry_token = initial_form.initial["token"]
         try:
             # Validate ownership before refreshing an expired receipt. Keep
             # its nonce so a delayed retry of saved feedback stays idempotent.
@@ -68,6 +75,9 @@ def feedback(request, jurisdiction):
             if receipt["user"] != request.user.pk or receipt["jurisdiction"] != jurisdiction:
                 raise signing.BadSignature
             nonce = uuid.UUID(receipt["nonce"])
+            page = receipt.get("page", "general")
+            if page not in dict(PAGES):
+                raise signing.BadSignature
             retry_token = signing.dumps(receipt, salt=SIGNING_SALT)
             signing.loads(form.cleaned_data["token"], salt=SIGNING_SALT, max_age=86400)
         except (signing.BadSignature, KeyError, ValueError, TypeError):
@@ -98,11 +108,21 @@ def feedback(request, jurisdiction):
                         defaults={
                             "jurisdiction": jurisdiction,
                             "rating": form.cleaned_data["rating"],
-                            "page": form.cleaned_data["page"],
+                            "page": page,
                             "comment": form.cleaned_data["comment"],
                         },
                     )
+                    if wants_json:
+                        return JsonResponse({"success": True})
                     return redirect(reverse("feedback", args=[jurisdiction]) + "?sent=1")
+    if request.method == "POST" and wants_json:
+        return JsonResponse(
+            {
+                "success": False,
+                "form_html": render_to_string("efile/components/feedback_fields.html", {"form": form}, request=request),
+            },
+            status=status if status != 200 else 400,
+        )
     return render(
         request,
         "efile/feedback.html",
