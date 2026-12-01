@@ -319,7 +319,8 @@ async function main() {
         await page.locator(".document-row").nth(1).waitFor();
         assert.equal(await page.locator(".document-row").count(), 2);
         await page.getByRole("link", {
-            name: "Back"
+            name: "Back",
+            exact: true
         }).click();
         await page.waitForURL(/extraction-review\/\?.*return_to=review/);
         await Promise.all([page.waitForURL(review), page.getByRole("button", {
