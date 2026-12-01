@@ -90,6 +90,7 @@
                     <label for="documents-input"><strong>{% translate "Choose PDF or Word files or drag them here" %}</strong></label>
                     <span class="drop-zone__requirements" id="upload-requirements">{% blocktranslate %}PDF, DOC or DOCX · {{ max_file_size_mb }} MB per file, {{ max_batch_mb }} MB at a time. Text must be readable.{% endblocktranslate %}</span>
                     <span class="drop-zone__preparation" id="upload-preparation">
+                        {% translate "Choosing or dropping files starts the upload. If you select several files for your first upload, choose the main document first." %}
                         {% if flatten_pdf_forms %}
                             {% ui_text "upload_documents.preparation_help" %}
                         {% else %}
@@ -153,6 +154,10 @@
                 {% endfor %}
             </section>
         {% endif %}
+        <div id="ai-choice-error" class="alert alert-danger" role="alert" hidden>
+            <span id="ai-choice-error-text"></span>
+            <button id="retry-ai-choice" type="button" class="btn btn-outline-secondary">{% translate "Try again" %}</button>
+        </div>
         <fieldset {% if preparation_job %}disabled{% endif %}>
             <div class="upload-submit">
                 <div class="ai-choice">
@@ -229,7 +234,11 @@
             {% else %}
                 <a class="btn btn-outline-secondary" href="{{ workflow_previous_url }}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
             {% endif %}
-            <a class="btn btn-primary {% if not has_lead_document or extraction_wait_seconds %}disabled{% endif %}" id="continue-to-analysis" data-continue-url="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}" {% if not has_lead_document or extraction_wait_seconds %}aria-disabled="true" tabindex="-1"{% else %}href="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}"{% endif %}>{% translate "Confirm information" %} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            {% if awaiting_confirmation and not preparation_job %}
+                <button type="button" class="btn btn-primary" id="continue-to-analysis">{% translate "Check my document" %}</button>
+            {% else %}
+                <a class="btn btn-primary {% if not has_lead_document or extraction_wait_seconds %}disabled{% endif %}" id="continue-to-analysis" data-continue-url="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}" {% if not has_lead_document or extraction_wait_seconds %}aria-disabled="true" tabindex="-1"{% else %}href="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}"{% endif %}>{% translate "Confirm information" %} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>
+            {% endif %}
         </div>
     </section>
     <dialog id="main-document-dialog"

@@ -111,6 +111,18 @@ async function main() {
         await page.waitForFunction(() => document.querySelectorAll(".document-row").length === 2);
         assert.equal(await page.locator("#processing-dialog").isVisible(), false);
         assert.equal(await page.locator("#ai-opt-out").isChecked(), true);
+        const choice = page.locator("#ai-opt-out");
+        for (const checked of [false, true]) {
+            await Promise.all([
+                page.waitForResponse(response => response.request().method() === "POST" && response.url().includes("upload-documents")),
+                choice.setChecked(checked)
+            ]);
+            await page.reload();
+            assert.equal(await choice.isChecked(), checked);
+            assert.equal(await page.getByRole("button", {
+                name: "Check my document"
+            }).isVisible(), true);
+        }
         await screenshot("01-confirm-analysis.png");
         await require("./test-utils").continueFromUpload(page);
         await page.waitForURL(/extraction-review/);

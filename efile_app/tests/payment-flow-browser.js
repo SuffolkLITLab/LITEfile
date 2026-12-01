@@ -343,6 +343,20 @@ async function main() {
             await checks.first().waitFor();
         };
         const proceed = page.locator("#checklist-confirm-form button[type=submit]");
+        await page.goto(checklist);
+        const toggle = page.locator(".add-missing-toggle");
+        await toggle.click();
+        const files = page.locator("#checklist-documents");
+        await files.evaluate(el => {
+            el.dataset.maxFileBytes = "1";
+        });
+        await files.setInputFiles(config.wrongFile);
+        await page.locator("#checklist-upload-form button[type=submit]").click();
+        await page.locator("#checklist-upload-error:visible").waitFor();
+        assert.equal(await proceed.isDisabled(), true);
+        await toggle.click();
+        await page.waitForFunction(() => !document.querySelector("#checklist-confirm-form button[type=submit]").disabled);
+        assert.equal(await files.evaluate(el => el.files.length), 0);
         visited.length = 0;
         await addMissing(config.wrongFile);
         assert.ok(page.url().endsWith("#document-checks"), page.url());
