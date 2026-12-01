@@ -7,7 +7,7 @@
      tabindex="-1">
     {% if upload_disclaimers %}
         <details>
-            <summary>{% translate "Private information and court rules for documents" %}</summary>
+            <summary>{% translate "Court rules about documents" %}</summary>
             {% include "efile/partials/court_disclaimers.html" with court_disclaimers=upload_disclaimers only %}
         </details>
     {% endif %}

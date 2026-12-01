@@ -16,7 +16,7 @@ description: Add your finished forms to your filing.
 
 1. Choose **Choose PDF or Word files or drag them here**.
 2. Pick your files. You can pick more than one.
-3. The upload starts when you pick a file. If you pick several files for your first upload, choose your main document first.
+3. The upload starts when you pick a file.
 4. Keep the page open while your files upload and LITEfile prepares the PDFs.
 5. If you want to file without AI, check **Do not use AI to read my documents**. Select **Confirm information**. Your answers open when the document check finishes.
 
@@ -25,9 +25,9 @@ description: Add your finished forms to your filing.
 
 ## Which file goes first?
 
-If you choose several files for your first upload, LITEfile asks **Which is
+When you select **Confirm information** with more than one file, LITEfile asks **Which is
 the main document?** Choose the document that asks the court to do something,
-like a complaint, petition, motion or answer. Then choose **Upload documents**.
+like a complaint, petition, motion or answer. Then choose **Continue**.
 LITEfile reads your chosen document first to suggest answers.
 
 If you upload just one file, that file is your main document.
@@ -40,25 +40,22 @@ LITEfile can use AI to read your first file and suggest answers, like the court
 and case type. You always check the answers next.
 
 If you don't want this, check **Do not use AI to read my documents**. Then you
-type the answers yourself. Choose **How we use AI** for
-details.
+type the answers yourself. The help icon beside the checkbox explains how AI works when it is on.
 
 ## Court rules
 
-Open **Private information and court rules for documents** to read the court's
+Open **Court rules about documents** to read the court's
 notes. They include the total size most courts in your state accept for one
 filing. Your court's limit may be different. You will see the court's rules
 again before you submit.
 
 ## What you should see
 
-Your files listed under **Your documents**, each marked **Ready**.
+Each file appears under **Your documents** with its own **View PDF** and **Remove** controls.
 
 ## If something is different
 
 - **Wrong file:** Choose **Remove** next to it. Then upload the right one.
-- **Need to swap a file:** Open **Replace a document**, pick the old file, then
-  upload the new one.
 - **Changed your mind while uploading:** Choose **Cancel upload** in the
   window. Your selected files stay on the page.
 - **Don't want to wait for the reading:** Choose **Skip and enter details

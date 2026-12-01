@@ -169,7 +169,7 @@
             processingSkipReading.disabled = false;
         }
     });
-    let mainFileKey = null;
+    let selectedMainId = "";
     let nextSelectionId = 0;
     let uploading = false;
     let uploadBlocked = false;
@@ -238,6 +238,11 @@
     }
 
     continueButton.addEventListener("click", (event) => {
+        if (canContinue() && mainChoices.querySelectorAll("input").length > 1) {
+            event.preventDefault();
+            mainDialog.showModal();
+            return;
+        }
         if (!canContinue() || form.dataset.awaitingConfirmation === "true") event.preventDefault();
         if (canContinue() && form.dataset.awaitingConfirmation === "true") saveAiPreference("confirm_analysis");
     });
@@ -259,27 +264,6 @@
         return Boolean(aiOptOut && aiOptOut.checked);
     }
 
-    if (aiExplainer && aiExplainerContent && window.bootstrap) {
-        const popover = new window.bootstrap.Popover(aiExplainer, {
-            title: aiExplainer.textContent.trim(),
-            content: aiExplainerContent.innerHTML,
-            html: true,
-            trigger: "click",
-            placement: "top",
-            customClass: "ai-explainer-popover"
-        });
-        // Bootstrap's click trigger only closes on the trigger itself, which
-        // leaves the panel stranded over the page once attention moves on.
-        document.addEventListener("click", (event) => {
-            const inside = aiExplainer.contains(event.target) || event.target.closest(".ai-explainer-popover");
-            if (!inside) popover.hide();
-        });
-        document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") popover.hide();
-        });
-    }
-
-
     function addAiChoice(body) {
         body.set("ai_opt_out", aiIsOff() ? "yes" : "");
         if (aiChoiceTouched && aiRememberChoice) body.set("remember_ai_choice", aiRememberChoice.checked ? "yes" : "no");
@@ -297,6 +281,7 @@
         const body = new FormData();
         body.append("action", action);
         addAiChoice(body);
+        if (action === "confirm_analysis" && selectedMainId) body.set("main_document_id", selectedMainId);
         body.append("csrfmiddlewaretoken", apiUtils.getCSRFToken());
         try {
             const result = await documentRequests.json(
@@ -337,6 +322,8 @@
     if (aiOptOut) {
         aiOptOut.addEventListener("change", () => {
             const optedOut = aiOptOut.checked;
+            if (aiExplainer) aiExplainer.hidden = optedOut;
+            if (optedOut) aiExplainerContent?.hidePopover?.();
             if (aiNoteOn) aiNoteOn.hidden = optedOut;
             if (aiNoteOff) aiNoteOff.hidden = !optedOut;
             document.querySelectorAll(".processing-steps__reading-ai").forEach((label) => {
@@ -349,20 +336,16 @@
             if (aiRemember) aiRemember.open = true;
             saveAiPreference();
         });
+        aiOptOut.disabled = false;
     }
 
-    // Closing "Replace a document" goes back to adding: a Replace choice the
-    // filer can no longer see must not overwrite one of their documents.
-    const replaceDocument = document.getElementById("replace-document");
-    const replaceDisclosure = document.getElementById("replace-document-disclosure");
-    if (replaceDocument && replaceDisclosure) replaceDisclosure.addEventListener("toggle", () => {
-        if (!replaceDisclosure.open) replaceDocument.value = "";
-    });
-
-    if (aiRememberChoice) aiRememberChoice.addEventListener("change", () => {
-        aiChoiceTouched = true;
-        saveAiPreference();
-    });
+    if (aiRememberChoice) {
+        aiRememberChoice.addEventListener("change", () => {
+            aiChoiceTouched = true;
+            saveAiPreference();
+        });
+        aiRememberChoice.disabled = false;
+    }
 
     function syncFiles() {
         const transfer = new DataTransfer();
@@ -393,48 +376,15 @@
             "Choose PDFs or Word documents, or drag them here";
     }
 
-    function askForMainDocument() {
-        mainChoices.replaceChildren();
-        let number = 0;
-        selectedFiles.forEach((file, key) => {
-            const label = document.createElement("label");
-            const radio = document.createElement("input");
-            radio.type = "radio";
-            radio.name = "main_file";
-            radio.value = key;
-            radio.required = true;
-            const name = document.createElement("span");
-            name.textContent = `${++number}. ${file.name}`;
-            label.append(radio, name);
-            mainChoices.append(label);
-        });
-        mainDialog.showModal();
-    }
-
     mainChoiceForm.addEventListener("submit", (event) => {
         event.preventDefault();
-        const key = mainChoiceForm.querySelector('input[name="main_file"]:checked')?.value;
-        if (!selectedFiles.has(key)) return;
-        const mainFile = selectedFiles.get(key);
-        selectedFiles.delete(key);
-        const ordered = [
-            [key, mainFile], ...selectedFiles
-        ];
-        selectedFiles.clear();
-        ordered.forEach(([fileKey, file]) => selectedFiles.set(fileKey, file));
-        mainFileKey = key;
-        syncFiles();
+        selectedMainId = mainChoiceForm.querySelector('input[name="main_file"]:checked')?.value;
+        if (!selectedMainId) return;
         mainDialog.close();
-        form.requestSubmit();
+        saveAiPreference("confirm_analysis");
     });
 
-    function cancelMainChoice() {
-        selectedFiles.clear();
-        syncFiles();
-        mainDialog.close();
-    }
-    mainDialog.addEventListener("cancel", cancelMainChoice);
-    document.getElementById("main-document-cancel").addEventListener("click", cancelMainChoice);
+    document.getElementById("main-document-cancel").addEventListener("click", () => mainDialog.close());
 
     function addFiles(files) {
         // Each selection is a separate filing document, even if it refers to
@@ -461,7 +411,6 @@
             }).catch(() => {});
         }
         selectedFiles.clear();
-        mainFileKey = null;
         merged.forEach((file) => selectedFiles.set(String(++nextSelectionId), file));
         syncFiles();
         if (files.length) form.requestSubmit();
@@ -527,10 +476,6 @@
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (uploading || uploadBlocked || selectedFiles.size === 0) return;
-        if (!hasLead && selectedFiles.size > 1 && !selectedFiles.has(mainFileKey)) {
-            askForMainDocument();
-            return;
-        }
         uploading = true;
         uploadCancelled = false;
         uploadAbort = new AbortController();
@@ -570,8 +515,6 @@
             stateDetail.textContent = pending ?
                 pendingDetail :
                 "";
-            const replacement = form.querySelector('[name="replace_document_id"]');
-            if (replacement) replacement.value = "";
             window.setTimeout(() => window.location.reload(), 300);
         } catch (error) {
             const message = await handleUploadError(error, body);
@@ -618,7 +561,7 @@
 
     function openConfirmedDraftIfReady() {
         const current = new URL(window.location.href);
-        if (!current.searchParams.has("continue_after_check") || !analysisReady || savingChoice || uploading ||
+        if (!current.searchParams.has("continue_after_check") || !(analysisReady || waitOver) || savingChoice || uploading ||
             !continueButton.dataset.continueUrl) return false;
         const next = new URL(continueButton.dataset.continueUrl, current);
         next.searchParams.set("draft", current.searchParams.get("draft"));
@@ -627,7 +570,10 @@
     }
 
     function showPendingAnalysis(result) {
-        if (result.wait_seconds === 0) endWait();
+        if (result.wait_seconds === 0) {
+            endWait();
+            openConfirmedDraftIfReady();
+        }
         const detail = result.delay_message || (waitOver ? manualEntryMessage : initialAnalysisDetail);
         if (detail !== analysisDetail) showAnalysisStatus(analysisTitle, detail);
     }
@@ -646,11 +592,7 @@
         );
         updateContinue();
         if (!uploading && processingPhase() === "reading") setProcessingPhase("ready");
-        const analyzingPill = document.querySelector(".status-pill--analyzing");
-        if (analyzingPill) {
-            analyzingPill.classList.replace("status-pill--analyzing", "status-pill--ready");
-            analyzingPill.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Ready';
-        }
+        document.querySelector(".status-pill--analyzing")?.remove();
     }
 
     async function pollExtraction() {

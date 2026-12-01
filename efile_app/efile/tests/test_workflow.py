@@ -226,3 +226,27 @@ def test_confirmation_marks_every_stage_complete():
     context = get_workflow_context(WorkflowStepKey.CONFIRMATION, "illinois", draft())
     assert context["workflow_stage_progress"]
     assert all(stage["state"] == "complete" for stage in context["workflow_stage_progress"])
+
+
+def test_previous_step_skips_party_details_subscreen():
+    incomplete = SimpleNamespace(
+        first_name="",
+        last_name="",
+        party_type="",
+        organization_name="",
+        address_line_1="",
+        city="",
+        state="",
+        zip_code="",
+        address_line_2="",
+    )
+    current_draft = draft(parties=[incomplete], case_questions_required=False)
+
+    assert key_of(get_previous_step(WorkflowStepKey.SERVICE, current_draft)) == WorkflowStepKey.PARTIES
+    context = get_workflow_context(WorkflowStepKey.SERVICE, "illinois", current_draft)
+    assert context["workflow_previous_url"] == reverse("parties", kwargs={"jurisdiction": "illinois"})
+
+
+def test_workflow_previous_url_from_parties_goes_to_organize_documents():
+    context = get_workflow_context(WorkflowStepKey.PARTIES, "illinois", draft())
+    assert context["workflow_previous_url"] == reverse("organize_documents", kwargs={"jurisdiction": "illinois"})

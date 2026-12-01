@@ -53,30 +53,31 @@ async function main() {
             fullPage: true
         });
     try {
-        await page.goto(config.baseUrl + config.uploadUrl);
-        await page.locator("#documents-input").setInputFiles([...config.files].reverse());
-        await screenshot("01-upload-selection.png");
-        const mainDialog = page.getByRole("dialog", {
-            name: "Which is the main document?"
+        let releaseScript;
+        const scriptReady = new Promise(resolve => {
+            releaseScript = resolve;
         });
-        await mainDialog.waitFor();
-        assert.equal(await mainDialog.locator("input:checked").count(), 0);
-        await screenshot("01-main-document-desktop.png");
-        await page.keyboard.press("Escape");
-        assert.equal(await mainDialog.isVisible(), false);
-        assert.equal(await page.locator(".pending-file-row").count(), 0);
-        await page.locator("#documents-input").setInputFiles([...config.files].reverse());
-        await page.setViewportSize({
-            width: 390,
-            height: 844
+        await page.route(/\/upload-documents(?:\.[a-f0-9]+)?\.js(?:\?|$)/, async route => {
+            await scriptReady;
+            await route.continue();
+        }, {
+            times: 1
         });
-        await screenshot("01-main-document-mobile.png");
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-        const modalAccessibility = await new AxeBuilder({
-            page
-        }).include("#main-document-dialog").analyze();
-        assert.deepEqual(modalAccessibility.violations.map(item => item.id), []);
-        await mainDialog.getByRole("radio").nth(1).check();
+        const opening = page.goto(config.baseUrl + config.uploadUrl);
+        const initialChoice = page.locator("#ai-opt-out");
+        const remember = page.locator("#ai-remember-choice");
+        try {
+            await initialChoice.waitFor({
+                state: "attached"
+            });
+            assert.equal(await initialChoice.isDisabled(), true);
+            assert.equal(await remember.isDisabled(), true);
+        } finally {
+            releaseScript();
+            await opening;
+        }
+        assert.equal(await initialChoice.isEnabled(), true);
+        assert.equal(await remember.isEnabled(), true);
         // Hold the upload briefly so the in-progress window can be checked.
         let releaseUpload;
         const uploadHeld = new Promise(resolve => {
@@ -90,10 +91,7 @@ async function main() {
         const uploaded = page.waitForResponse(
             (response) => response.url().includes("upload-documents") && response.request().method() === "POST"
         );
-        await mainDialog.getByRole("button", {
-            name: "Upload documents",
-            exact: true
-        }).click();
+        await page.locator("#documents-input").setInputFiles([...config.files].reverse());
         await page.locator('#processing-dialog[data-phase="uploading"]').waitFor();
         assert.equal(await page.locator("#processing-close").isVisible(), false);
         assert.equal(await page.locator("#processing-cancel-upload").isVisible(), true);
@@ -123,6 +121,12 @@ async function main() {
         await page.waitForFunction(() => document.querySelectorAll(".document-row").length === 2);
         assert.equal(await page.locator("#processing-dialog").isVisible(), false);
         assert.equal(await page.locator("#ai-opt-out").isChecked(), false);
+        const help = page.getByRole("button", {
+            name: "How we use AI"
+        });
+        await help.click();
+        await page.locator("#ai-explainer-content:popover-open").waitFor();
+        await page.keyboard.press("Escape");
         const choice = page.locator("#ai-opt-out");
         for (const checked of [true, false, true]) {
             await Promise.all([
@@ -132,12 +136,38 @@ async function main() {
             await page.waitForFunction(() => !document.getElementById("continue-to-analysis").disabled);
             await page.reload();
             assert.equal(await choice.isChecked(), checked);
+            assert.equal(await help.isVisible(), !checked);
             assert.equal(await page.getByRole("button", {
                 name: "Confirm information"
             }).isVisible(), true);
         }
         await screenshot("01-confirm-analysis.png");
-        await require("./test-utils").continueFromUpload(page);
+        const mainDialog = page.getByRole("dialog", {
+            name: "Which is the main document?"
+        });
+        await page.locator("#continue-to-analysis").click();
+        await mainDialog.waitFor();
+        assert.equal(await mainDialog.locator("input:checked").count(), 0);
+        await screenshot("01-main-document-desktop.png");
+        await page.keyboard.press("Escape");
+        assert.equal(await mainDialog.isVisible(), false);
+        assert.equal(await page.locator(".pending-file-row").count(), 0);
+        await page.locator("#continue-to-analysis").click();
+        await page.setViewportSize({
+            width: 390,
+            height: 844
+        });
+        await screenshot("01-main-document-mobile.png");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        const modalAccessibility = await new AxeBuilder({
+            page
+        }).include("#main-document-dialog").analyze();
+        assert.deepEqual(modalAccessibility.violations.map(item => item.id), []);
+        await mainDialog.getByRole("radio").nth(1).check();
+        await mainDialog.getByRole("button", {
+            name: "Continue",
+            exact: true
+        }).click();
         await page.waitForURL(/extraction-review/);
         const previews = page.locator("[data-pdf-preview]");
         assert.equal(await previews.count(), 2);

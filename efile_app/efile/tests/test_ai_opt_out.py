@@ -320,3 +320,27 @@ def test_the_upload_page_says_when_a_standing_preference_is_in_force(client, opt
     page = client.get(upload_url()).content.decode()
 
     assert "Saved: new filings start with AI off" in page
+
+
+@pytest.mark.django_db
+def test_confirm_main_after_separate_uploads(client, opted_out_draft):
+    docs = [
+        FilingDocument.objects.create(
+            draft=opted_out_draft,
+            role="lead" if index == 0 else "supporting",
+            name="same.pdf",
+            sort_order=index,
+            s3_key=f"files/{index}.pdf",
+        )
+        for index in range(4)
+    ]
+    data = {"action": "confirm_analysis", "ai_opt_out": "yes", "main_document_id": "missing"}
+    assert client.post(upload_url(), data).status_code == 409
+    data["main_document_id"] = str(docs[2].pk)
+    for _ in range(2):
+        assert client.post(upload_url(), data).json()["success"]
+    ordered = list(opted_out_draft.documents.order_by("role", "sort_order"))
+    assert ordered == [docs[2], docs[0], docs[1], docs[3]]
+    assert DocumentExtraction.objects.get().document_id == docs[2].pk
+    opted_out_draft.refresh_from_db()
+    assert not opted_out_draft.supplemental_fields.get("_suggestion_source_changed")

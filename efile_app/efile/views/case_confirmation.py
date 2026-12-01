@@ -130,6 +130,7 @@ def _render(request, jurisdiction, draft, import_error, availability_message, st
         ],
         "availability_message": availability_message,
         "return_to": return_target(request),
+        "can_return_to_review": import_ready(draft),
     }
     context.update(get_workflow_context(WorkflowStepKey.CASE_CONFIRMATION, jurisdiction, draft))
     return render(request, "efile/case_confirmation.html", context, status=status)
