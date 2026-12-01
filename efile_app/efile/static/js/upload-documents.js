@@ -397,11 +397,14 @@
         mainDialog.close();
         form.requestSubmit();
     });
-    document.getElementById("main-document-cancel").addEventListener("click", () => {
+
+    function cancelMainChoice() {
         selectedFiles.clear();
         syncFiles();
         mainDialog.close();
-    });
+    }
+    mainDialog.addEventListener("cancel", cancelMainChoice);
+    document.getElementById("main-document-cancel").addEventListener("click", cancelMainChoice);
 
     function addFiles(files) {
         // Each selection is a separate filing document, even if it refers to
@@ -504,11 +507,10 @@
         errorBox.hidden = true;
         state.hidden = false;
         updateUploadButton();
-        // Only the first upload's main document is read for suggestions.
-        const reading = !hasLead;
-        rememberUpload(reading);
+        // Reading starts only after the filer confirms the AI choice.
+        rememberUpload(false);
         setProcessingPhase("uploading", {
-            reading
+            reading: false
         });
         stateTitle.textContent = "Uploading your files…";
         stateDetail.textContent = "Keep this page open while we make your PDFs.";
@@ -529,11 +531,11 @@
             if (result.preparation_pending) nextPhase = "preparing";
             else if (result.extraction_pending) nextPhase = "reading";
             setProcessingPhase(nextPhase, {
-                reading
+                reading: result.extraction_pending
             });
             stateTitle.textContent = pending ? "Processing your documents…" : "Your documents are ready";
             let pendingDetail = "Please wait while we read your document to suggest answers. You can continue when it is ready.";
-            if (result.preparation_pending) pendingDetail = "Your files are uploaded. Please wait while we prepare the PDFs and check them for case information.";
+            if (result.preparation_pending) pendingDetail = "Your files are uploaded. Please wait while we prepare the PDFs.";
             else if (aiIsOff()) pendingDetail = "AI is off. We are looking for form and case numbers.";
             stateDetail.textContent = pending ?
                 pendingDetail :

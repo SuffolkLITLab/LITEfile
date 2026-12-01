@@ -88,9 +88,13 @@ def test_acceptance_is_durable_idempotent_and_does_not_prepare(draft, storage, m
         require_document_previews(draft)
 
 
-def test_worker_prepares_outside_transaction_and_publishes_once(draft, storage, monkeypatch):
+@pytest.mark.parametrize("deferred", [False, True])
+def test_worker_prepares_outside_transaction_and_publishes_once(draft, storage, monkeypatch, deferred):
+    from efile.services.document_extractions import queue_document_extraction
+
+    monkeypatch.setattr("efile.services.document_uploads.queue_document_extraction", queue_document_extraction)
     source = pdf_bytes("The same filing bytes")
-    job = enqueue(draft, files(source, source))
+    job = enqueue(draft, files(source, source), defer_extraction=deferred)
 
     def checked_prepare(file, jurisdiction):
         assert not connection.in_atomic_block
@@ -106,6 +110,7 @@ def test_worker_prepares_outside_transaction_and_publishes_once(draft, storage, 
     documents = list(draft.documents.order_by("pk"))
     assert len(documents) == 2
     assert [doc.role for doc in documents] == ["lead", "supporting"]
+    assert hasattr(documents[0], "extraction") is (not deferred)
     assert all(storage[1][doc.s3_key] == source for doc in documents)
     assert all(doc.preparation == "unchanged" and doc.preparation_reviewed_at is None for doc in documents)
     assert len(storage[1]) == 2  # No redundant storage of unchanged bytes.

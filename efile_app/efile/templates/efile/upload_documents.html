@@ -306,7 +306,7 @@
                         {% elif preparation_job.status == "uploading" %}
                             {% translate "Receiving your files. Keep the upload tab open until it finishes." %}
                         {% else %}
-                            {% translate "Your files are uploaded. We are preparing the PDFs, then checking them for case information. Please wait; this page will update automatically." %}
+                            {% translate "Your files are uploaded. We are preparing the PDFs. This page will update when they are ready." %}
                         {% endif %}
                     </p>
                     {% if preparation_job.status == "failed" and preparation_job.originals_ready %}
