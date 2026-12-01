@@ -21,6 +21,7 @@ from .views.document_finder import find_documents, find_documents_intent
 from .views.document_previews import document_content, preview_documents
 from .views.draft_views import get_current_draft_view, start_filing, start_filing_from_plan
 from .views.extraction_review import extraction_review
+from .views.feedback import feedback
 from .views.filing_path import filing_path
 from .views.filing_plans import filing_plans
 from .views.handoff import (
@@ -72,6 +73,7 @@ def jurisdiction_homepage(request, jurisdiction):
 
 
 urlpatterns = [
+    path("jurisdiction/<str:jurisdiction>/feedback/", feedback, name="feedback"),
     path("health/document-workers/", document_worker_health, name="document_worker_health"),
     path("jurisdiction/<str:jurisdiction>/service/", service, name="service"),
     path("jurisdiction/<str:jurisdiction>/service-contacts/", update_service_contacts, name="update_service_contacts"),

@@ -1,0 +1,21 @@
+{% load i18n %}
+{% load static %}
+{% if form %}
+    <link rel="stylesheet" href="{% static 'css/feedback.css' %}" />
+    <section class="inline-feedback"
+             aria-labelledby="inline-feedback-heading"
+             data-inline-feedback>
+        <h2 id="inline-feedback-heading">{% translate "How was your experience?" %}</h2>
+        <p class="small">{% translate "Optional feedback for the LITEfile team. It does not affect your filing and is not sent to the court." %}</p>
+        <form method="post"
+              action="{% url 'feedback' jurisdiction %}?source={{ source }}"
+              class="feedback-form"
+              data-feedback-form>
+            {% include "efile/components/feedback_fields.html" %}
+        </form>
+        <p class="small">{% translate "Feedback is linked to your account and visible to support staff for your jurisdiction. For urgent help, use the help links below." %}</p>
+        <p role="status" tabindex="-1" data-feedback-success hidden>{% translate "Thank you! Your feedback was saved. Your filing has not changed." %}</p>
+        <p role="alert" tabindex="-1" data-feedback-failure hidden>{% translate "We could not save your feedback. Please try again, or use the Give feedback link below." %}</p>
+    </section>
+    <script src="{% static 'js/feedback.js' %}" defer></script>
+{% endif %}

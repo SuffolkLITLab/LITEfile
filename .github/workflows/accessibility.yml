@@ -42,6 +42,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
 
+      - name: Check inline feedback with synthetic filing data
+        working-directory: efile_app
+        run: uv run pytest -q efile/tests/test_feedback_browser.py
+
       - name: Seed the local accessibility fixture
         working-directory: efile_app
         run: |

@@ -73,3 +73,21 @@ For technical problems with LITEfile, email the
 [Suffolk LIT Lab](mailto:litlab@suffolk.edu). Tell us what page you were on,
 what you clicked and any error message. Don't send court papers or private
 information by email.
+
+
+## Share feedback
+
+When you are signed in, select **Give feedback (opens a new tab)** at the bottom
+of a page. Choose how easy or difficult LITEfile was to use and optionally tell
+us what worked or could be improved. The form automatically records which
+screen you opened it from. Select **Send feedback**. After the confirmation, close the tab to
+return to your filing. You can also give feedback directly below the main
+actions on the submission confirmation or filing status page. Its thank-you
+message appears in place, so you can stay on that page.
+
+Feedback is optional and does not change or submit your filing. It is linked to
+your LITEfile account and can be read by authorized support staff for your
+jurisdiction. Do not include names, case numbers, or private case details.
+Feedback is not sent to the court and is deleted with your LITEfile account.
+Use the help contacts above for urgent questions; this form is not a request for
+legal advice, and the team cannot promise a reply.
