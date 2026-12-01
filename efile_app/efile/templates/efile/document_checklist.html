@@ -193,11 +193,10 @@
             </ul>
         {% endif %}
         <details id="missing-document-state">
-            <summary class="add-missing-toggle"><i class="fa-solid fa-plus" aria-hidden="true"></i> {% translate "Add a missing document" %}</summary>
+            <summary class="add-missing-toggle">{% translate "Add a missing document" %}</summary>
             <form id="checklist-upload-form"
                   class="missing-document-state"
                   enctype="multipart/form-data">
-                <p>{% translate "Add your files here, or close this section to discard the selection and continue." %}</p>
                 {% csrf_token %}
                 <input type="hidden" name="action" value="upload" />
                 <label for="checklist-documents" class="form-label">
@@ -236,6 +235,7 @@
                     {% translate "Check each new file above before you continue." %}
                 </p>
             {% endif %}
+            <p id="attachment-pending" role="status" hidden>{% translate "Add the selected file before continuing." %}</p>
             <div class="workflow-actions">
                 {% if return_to == "review" %}
                     <a class="btn btn-outline-secondary"
