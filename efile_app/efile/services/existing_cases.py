@@ -168,7 +168,9 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
     ):
         raise CaseImportError("We could not verify the court's party roles. Retry loading the case.")
     if len(augmentation["caseParticipant"]) > 1000:
-        raise CaseImportError("This case has more parties than can be loaded here. Contact support.")
+        raise CaseImportError(
+            "This case has more parties than LiteFile can load. File into the existing case through Tyler File & Serve."
+        )
     types = {str(p["code"]): p["name"] for p in party_types}
     attorneys = {}
     associations = {}
@@ -230,7 +232,7 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
             limit = PARTY_FIELD_LIMITS[key]
             if limit and len(value) > limit:
                 raise CaseImportError(
-                    "The court returned party information that is too long to import. Contact support."
+                    "The court returned party information that is too long to import. File into the existing case through Tyler File & Serve."
                 )
         if not party_id:
             problems.append(f"Party {index + 1} has no court party ID.")
@@ -247,7 +249,9 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
             }
         )
     if len(parties) > 500:
-        raise CaseImportError("This case has more parties than can be loaded here. Contact support.")
+        raise CaseImportError(
+            "This case has more parties than LiteFile can load. File into the existing case through Tyler File & Serve."
+        )
     case_fields = {
         "docket_number": text(case.get("caseDocketID")),
         "case_title": text(case.get("caseTitleText")),
@@ -256,7 +260,9 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
     }
     for key, value in case_fields.items():
         if len(value) > FilingDraft._meta.get_field(key).max_length:
-            raise CaseImportError("The court returned case information that is too long to import. Contact support.")
+            raise CaseImportError(
+                "The court returned case information that is too long to import. File into the existing case through Tyler File & Serve."
+            )
         if not value and key != "case_title":
             problems.append(f"The court did not return the case's {key.replace('_', ' ')}.")
     return {

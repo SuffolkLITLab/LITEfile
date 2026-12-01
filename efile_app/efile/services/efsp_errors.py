@@ -216,6 +216,19 @@ def _describe_var(var, *, missing: bool, payload=None) -> str:
         return ""
     current = str(var.get("currentVal") or "").strip()
 
+    if (
+        not missing
+        and payload is not None
+        and payload.get("previous_case_id")
+        and name in {"efile_case_category", "efile_case_type"}
+        and current.upper() in {"CONFIDENTIAL", "SEALED", "**SECURED**"}
+        and str(payload.get(name) or "").strip().upper() == current.upper()
+    ):
+        return (
+            "the court has hidden the classification of this existing case. "
+            "To file, open Tyler File & Serve for your court, find the existing case, and upload your documents there."
+        )
+
     party_match = _PARTY_FIELD.fullmatch(name)
     if party_match and party_match[3] in _PARTY_FIELDS:
         collection, index, path = party_match.groups()
