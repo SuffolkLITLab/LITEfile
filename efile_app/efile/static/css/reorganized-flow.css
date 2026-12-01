@@ -826,6 +826,26 @@
     width: 46px;
 }
 
+.case-number-help {
+    max-width: min(22rem, 90vw);
+    border: 1px solid currentColor;
+    border-radius: 0.5rem;
+    padding: 1rem;
+}
+
+@supports (position-area: bottom) {
+    .case-number-help {
+        position-area: bottom;
+        position-try-fallbacks: flip-block;
+        margin: 0.25rem 0;
+        inset: auto;
+    }
+}
+
+.case-number-help p {
+    margin: 0;
+}
+
 .case-summary {
     border: 1px solid var(--border-default);
     border-radius: 12px;

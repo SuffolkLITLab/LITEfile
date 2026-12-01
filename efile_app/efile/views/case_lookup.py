@@ -76,6 +76,12 @@ def case_lookup(request, jurisdiction):
             },
             current_step=WorkflowStepKey.CASE_CONFIRMATION,
         )
+        key = f"case_lookup_format_{draft.pk}"
+        entered = data.get("entered_case_number")
+        if isinstance(entered, str) and entered and entered != docket_number:
+            request.session[key] = [tracking_id, docket_number, entered[:120]]
+        else:
+            request.session.pop(key, None)
         return JsonResponse(
             {
                 "success": True,

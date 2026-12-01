@@ -116,7 +116,11 @@ def case_confirmation(request, jurisdiction):
 
 
 def _render(request, jurisdiction, draft, import_error, availability_message, status=200):
+    format_note = request.session.get(f"case_lookup_format_{draft.pk}", [])
     context = {
+        "entered_case_number": format_note[2]
+        if format_note[:2] == [draft.previous_case_id, draft.docket_number]
+        else "",
         "is_logged_in": True,
         "filing_draft": draft_snapshot(draft),
         "case": draft,
