@@ -21,7 +21,7 @@ This screen lists the files you added.
 1. Under **Files to check**, choose the document type if asked. If the file
    is the one you want to send, choose **This copy looks right**. To see it on
    this page first, open **Preview PDF**.
-2. Forgot something? Choose **Add a missing document**.
+2. Forgot something? Open **Add a missing document**, choose your file, then select **Add documents**. To discard that selection, close the section.
 3. Choose **Continue to organize**.
 
 Some courts show a list of papers that people **often** file with yours. It is
@@ -35,7 +35,7 @@ For each file:
 2. **Document role:** Choose **Lead document** for a document with its own filing
    code, or **Attachment to: [document name]** for a PDF included with that lead
    document. You can submit multiple lead documents together.
-3. **Type of document (filing code):** Pick the court's name for this kind of paper. In an
+3. **Type of document (filing code):** Choose the name of the document you are filing, like *Complaint* or *Appearance*. In an
    existing case, you can open **Find my document type** and type a word, like
    "appearance."
 4. After choosing a document type, check **Should this document be

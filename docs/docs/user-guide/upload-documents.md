@@ -21,8 +21,8 @@ description: Add your finished forms to your filing.
 5. Choose whether to use AI, then choose **Check my document** to start checking your main document.
 6. When the check finishes, choose **Confirm information** to review the answers.
 
-<img src="/img/user-guide/upload-ready.png" alt="Upload your documents page. One file, small-claims-complaint.pdf, is listed as Ready. A Confirm information button is at the bottom." className="doc-screenshot" width="700" loading="lazy" />
-<p className="screenshot-caption">Each file shows Ready when it is uploaded. Choose View PDF to see it.</p>
+<img src="/img/user-guide/upload-ready.png" alt="Petition.pdf listed under Your documents. The AI opt-out and Check my document button are below the file." className="doc-screenshot" width="700" loading="lazy" />
+<p className="screenshot-caption">Choose View PDF to open the uploaded copy. You can change your AI choice before selecting Check my document.</p>
 
 ## Which file goes first?
 

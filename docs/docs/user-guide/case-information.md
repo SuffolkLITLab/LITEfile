@@ -63,15 +63,14 @@ questions and fills these in for you.
    right. I will choose on my own later.** You can pick the document type (filing code) after you confirm your case or in
    [Step 7](./organize-documents.md).
 2. Choose **Continue**.
-3. On **Find your court case**, pick the court. Answer the court level and
-   county questions.
-4. Type the **Case number** from your papers. Spaces and dashes are okay.
+3. On **Find your court case**, pick the court. Answer any questions about the court or county that appear.
+4. Type the **Case number** as it appears on your papers.
 5. Choose **Find my case**.
-6. Check the case name, number and people on **Is this your court case?**
+6. Check the case name, number and people on **Is this your court case?** If the number looks different, select **Why is the number different?** to see how the court formats it.
 7. If it's right, choose **Yes, this is my case**. If not, choose **No, search
    again**.
 
-<img src="/img/user-guide/is-this-your-case.png" alt="Is this your court case page showing case name Sam Parker vs. Jordan Rivera, the case number, court, category, type and the people already on the case." className="doc-screenshot" width="700" loading="lazy" />
+<img src="/img/user-guide/is-this-your-case.png" alt="Case confirmation for Jordan Rivera v. Sam Parker, showing the entered number 2024 SC 43, the court number 2024-SC-000043, and the Why is the number different? help button." className="doc-screenshot" width="700" loading="lazy" />
 
 After you confirm your case, the court, category, and case type come from the
 court's records. If you go back to **Confirm information**, choose **Change case**
@@ -86,6 +85,7 @@ You move to **Check documents**. The step **Confirm case** has a check mark.
 
 - **Your court is not in the list:** LITEfile may not support it yet. See
   [Can I file here?](./can-i-file-here.md)
+- **Several cases match:** Check the court and enter the full case number from your court record.
 - **Your case isn't found:** Check the number and the county. Copy the number
   exactly as it is on your papers. If it still fails, call the clerk.
 - **You picked the wrong court or case type:** Choose **Edit** or **Change**
