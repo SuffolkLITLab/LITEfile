@@ -49,7 +49,9 @@ details.
 ## Court rules
 
 Open **Information from the court about filing rules** to read the court's
-notes. You will see the court's rules again before you submit.
+notes. They include the total size most courts in your state accept for one
+filing. Your court's limit may be different. You will see the court's rules
+again before you submit.
 
 ## What you should see
 
@@ -67,8 +69,8 @@ Your files listed under **Your documents**, each marked **Ready**.
   window also lets you go on without skipping.
 - **"Your documents need attention":** Choose **Retry preparation**, or
   **Remove this upload** and try again.
-- **File won't upload:** Check it is a PDF or Word file under 10 MB with no
-  password.
+- **File won't upload:** Check it is a PDF or Word file of 25 MB or less with no
+  password. Add up to 10 files and 50 MB at a time.
 - **"Print your file to PDF and upload that copy":** Open the file, choose
   **Print**, then **Save as PDF**. Upload the new copy.
 

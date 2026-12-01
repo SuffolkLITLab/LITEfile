@@ -99,20 +99,6 @@ _KNOWN_MESSAGE_HINTS: list[tuple[re.Pattern, Callable[[re.Match], str]]] = [
         lambda m: "Go back to the case details step and provide the court's case number for this existing case.",
     ),
     (
-        re.compile(r"Document .*? is too big! Must be max (\d+)", re.IGNORECASE),
-        lambda m: (
-            f"One of your PDFs is over the court's {int(m.group(1)):,}-byte limit. "
-            "Compress it or split it into smaller files, then re-upload."
-        ),
-    ),
-    (
-        re.compile(r"All Documents combined are too big! Must be max\s*(\d+)", re.IGNORECASE),
-        lambda m: (
-            f"Your documents add up to more than the court's {int(m.group(1)):,}-byte combined limit. "
-            "Remove or compress some documents and try again."
-        ),
-    ),
-    (
         re.compile(r"Need a filing type! FilingTypes are empty", re.IGNORECASE),
         lambda m: (
             "This court doesn't offer any filing codes for that case category and case type "
@@ -130,6 +116,57 @@ _KNOWN_MESSAGE_HINTS: list[tuple[re.Pattern, Callable[[re.Match], str]]] = [
 ]
 
 
+# The proxy checks the court's own size limits before it sends anything to the
+# court. "Document" means one lead document together with its attachments.
+_DOCUMENT_TOO_BIG = r"Document (?P<name>.*?) is too big! Must be max\s*(?P<document_limit>\d+), is \d+"
+_TOTAL_TOO_BIG = r"All Documents combined are too big! Must be max\s*(?P<total_limit>\d+), are \d+"
+_SIZE_REJECTION = re.compile(f"(?:{_DOCUMENT_TOO_BIG}|{_TOTAL_TOO_BIG})", re.DOTALL)
+_DOCUMENT_SIZE_ADVICE = "Compress or split the PDFs, then upload them again."
+_TOTAL_SIZE_ADVICE = "Remove or compress some PDFs, then try again."
+
+
+def _megabytes(size: str) -> str:
+    # Round down, so the limit shown is never more than the court accepts.
+    tenths = int(size) * 10 // (1024 * 1024)
+    return f"{tenths // 10}.{tenths % 10}".removesuffix(".0") + " MB"
+
+
+def _size_limit_message(message: str) -> str | None:
+    match = _SIZE_REJECTION.search(message)
+    if not match:
+        return None
+    if match["total_limit"]:
+        return (
+            f"Your PDFs add up to more than this court's {_megabytes(match['total_limit'])} limit "
+            f"for one filing. {_TOTAL_SIZE_ADVICE}"
+        )
+    name = match["name"].strip()
+    subject = f'"{name}"' if name else "One of your documents"
+    return (
+        f"{subject}, including any attachments, is over this court's "
+        f"{_megabytes(match['document_limit'])} limit for one document. {_DOCUMENT_SIZE_ADVICE}"
+    )
+
+
+def rejected_for_size(response) -> bool:
+    """Whether the proxy refused this filing for its size, before sending it.
+
+    The proxy answers a submission it could not prepare with a 500, which would
+    otherwise look like a filing that may have reached the court. Only its exact
+    size rejection counts: nothing else here proves that nothing was filed.
+    """
+    try:
+        body = response.json()
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(body, dict):
+        return False
+    body = _unwrap_error(body)
+    return body.get("type") == "Malformed Interview" and bool(
+        _SIZE_REJECTION.fullmatch(str(body.get("description") or ""))
+    )
+
+
 def _actionable_hint(message: str) -> str | None:
     for pattern, build_hint in _KNOWN_MESSAGE_HINTS:
         match = pattern.search(message)
@@ -139,6 +176,8 @@ def _actionable_hint(message: str) -> str | None:
 
 
 def _with_hint(message: str) -> str:
+    if size_message := _size_limit_message(message):
+        return size_message
     if _MISSING_FILING_COMPONENT.search(message):
         return f"{MISSING_FILING_COMPONENT_MESSAGE} Court details: {message}"
     hint = _actionable_hint(message)
@@ -403,6 +442,17 @@ def error_actions(draft, payload, problems, *, message=""):
                 + urlencode(params),
                 "label": "Fix document roles in Organize documents",
                 "message": DOCUMENT_ROLE_GUIDANCE,
+            }
+        )
+    if _DOCUMENT_SIZE_ADVICE in message or _TOTAL_SIZE_ADVICE in message:
+        params = {"draft": draft.pk, "return_to": "review"}
+        actions.append(
+            {
+                "url": reverse("upload_documents", kwargs={"jurisdiction": draft.jurisdiction})
+                + "?"
+                + urlencode(params),
+                "label": "Change your files in Upload documents",
+                "message": "You can remove or replace a PDF there.",
             }
         )
     seen = set()

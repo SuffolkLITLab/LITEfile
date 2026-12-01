@@ -139,11 +139,11 @@ def test_state_notices_are_configured_and_independent():
 
     ma = config_loader.get_upload_disclaimers("massachusetts")
     vt = config_loader.get_upload_disclaimers("vermont")
-    assert len(ma) == len(vt) == 2
+    assert len(ma) == len(vt) == 3
     assert "Rule 1:24" in ma[0]["text"]
     assert "V.R.E.F." in vt[1]["text"]
     ma.clear()
-    assert len(config_loader.get_upload_disclaimers("massachusetts")) == 2
+    assert len(config_loader.get_upload_disclaimers("massachusetts")) == 3
     assert "Social Security Numbers" in config_loader.get_upload_disclaimers("illinois")[0]["text"]
 
 
@@ -158,6 +158,23 @@ def test_illinois_upload_displays_standard_notices_before_court_selection(client
     assert "Social Security Numbers" in content
     assert "&lt;p&gt;" not in content
     _assert_no_court_lookup()
+
+
+@pytest.mark.parametrize("jurisdiction,limit", [("illinois", 150), ("massachusetts", 35), ("vermont", 50)])
+def test_file_size_notice_uses_the_state_limit(jurisdiction, limit):
+    from efile.utils.config_loader import config_loader
+
+    assert config_loader.get_upload_disclaimers(jurisdiction)[-1] == {
+        "name": "File size",
+        "text": f"Most courts limit the total size of one filing to {limit} MB.",
+    }
+
+
+def test_state_without_a_size_limit_has_no_size_notice(monkeypatch):
+    from efile.utils.config_loader import config_loader
+
+    monkeypatch.setattr(config_loader, "load_jurisdiction_config", lambda jurisdiction: {})
+    assert config_loader.get_upload_disclaimers("illinois") == []
 
 
 def test_disclaimer_html_preserves_formatting_and_removes_unsafe_markup():

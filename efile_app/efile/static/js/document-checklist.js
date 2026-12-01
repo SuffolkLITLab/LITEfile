@@ -6,6 +6,19 @@
     };
     document.getElementById("document-checks")?.addEventListener("document-checks:change", reloadAtChecks);
 
+    const problemWith = (input) => {
+        const limits = window.UploadLimits;
+        return limits?.uploadProblem(input.files, limits.limitsFrom(input)) || "";
+    };
+    // A file picked for one checklist item posts with its own form. Marking the
+    // input invalid stops that form before the file is sent.
+    document.querySelectorAll('input[type="file"][name="document"]').forEach((input) => {
+        input.addEventListener("change", () => {
+            input.setCustomValidity(problemWith(input));
+            input.reportValidity();
+        });
+    });
+
     const form = document.getElementById("checklist-upload-form");
     if (!form) return;
     const state = document.getElementById("checklist-upload-state");
@@ -13,6 +26,12 @@
 
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
+        const problem = problemWith(form.querySelector('input[type="file"]'));
+        if (problem) {
+            errorBox.textContent = problem;
+            errorBox.hidden = false;
+            return;
+        }
         state.hidden = false;
         errorBox.hidden = true;
         const button = form.querySelector('button[type="submit"]');

@@ -45,6 +45,31 @@ LITEfile follows [Twelve-Factor App](https://12factor.net/) principles, configur
 | `GOTENBERG_USERNAME` | Optional | `""` | HTTP basic auth username for the Gotenberg service. |
 | `GOTENBERG_PASSWORD` | Optional | `""` | HTTP basic auth password for the Gotenberg service. |
 | `DOCUMENT_PREPARATION_TIMEOUT_SECONDS` | No | `45` | Timeout for a conversion or flattening request. |
+| `EFSP_FEE_READ_TIMEOUT_SECONDS` | No | `180` | How long a fee quote waits for the court. Large files can take minutes. |
+
+---
+
+## Upload size limits
+
+These limits are set in `efile/settings_base.py`. They are not environment
+variables. LITEfile counts 1 MB as 1,048,576 bytes.
+
+| Limit | Value | Setting |
+| --- | --- | --- |
+| One file | 25 MB | `MAX_FILE_SIZE_MB` |
+| One batch of uploads | 10 files and 50 MB | `DOCUMENT_PREPARATION_BATCH_FILES`, `DOCUMENT_PREPARATION_BATCH_BYTES` |
+| One interview handoff | 20 documents | `LITEFILE_HANDOFF_MAX_DOCUMENTS` |
+
+The upload pages check files in the browser, and the server checks them again.
+The ASGI application also refuses an oversized request body with HTTP 413 before
+Django saves it. Each upload route allows its files plus 1 MB, so a handoff
+request can be up to 501 MB. A proxy in front of LITEfile must allow requests
+that large, and must stay open long enough for slow uploads and fee quotes.
+
+Courts set their own limits for a document and for a whole filing. The court's
+filing service applies them to fee quotes and submissions. To tell filers the
+usual total in a state, see
+[Filing size notice](../partners-courts/jurisdiction-config.md#filing-size-notice).
 
 ---
 

@@ -67,6 +67,13 @@ def pdf_bytes(text="Synthetic filing document", *, pages=1, form_value=None, mis
     return output.getvalue()
 
 
+def pdf_of_size(size):
+    """Pad a valid PDF with a comment without moving any indexed object."""
+    content = pdf_bytes()
+    padding = b"%" + b" " * (size - len(content) - 2) + b"\n"
+    return content.replace(b"startxref", padding + b"startxref")
+
+
 def docx_bytes(text="Synthetic Word filing"):
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:

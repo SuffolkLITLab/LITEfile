@@ -2599,6 +2599,11 @@ fee_waiver:
       description: "You may get a partial reduction in fees above 125%. The court also looks at your assets."
   document_guidance: "Include your waiver form or order. An Illinois waiver order usually lasts 12 months. If it is from another court, you may need to show a copy."
 
+# Shown with the upload notices as the total size most courts accept in one filing.
+# From court policies on the Tyler test server, 2026-11-30: all but DuPage ECF4 (50
+# MB).
+typical_filing_limit_mb: 150
+
 # Standard statewide notices shown before court selection.
 # Source: https://efile-test.suffolklitlab.org/jurisdictions/illinois/codes/courts/adams/disclaimer_requirements
 # Retrieved 2026-09-29; also matched Cook, DuPage, Lake, and Will.

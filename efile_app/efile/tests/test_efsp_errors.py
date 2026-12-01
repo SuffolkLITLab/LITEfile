@@ -166,14 +166,6 @@ def test_malformed_interview_description_is_surfaced():
             "case number for this existing case",
         ),
         (
-            "Document affidavit.pdf is too big! Must be max 10485760, is 20000000",
-            "10,485,760-byte limit",
-        ),
-        (
-            "All Documents combined are too big! Must be max10485760, are 15000000",
-            "10,485,760-byte combined limit",
-        ),
-        (
             "Need a filing type! FilingTypes are empty, so CAT and TYPE are restricted",
             "double-check the case category",
         ),
@@ -206,15 +198,65 @@ def test_plain_error_message_gets_its_hint_appended_too():
 def test_hint_still_matches_once_the_type_prefix_is_prepended():
     """describe_efsp_error prepends "{type}: " to description bodies, so a hint
     pattern anchored to the start of the raw message would never fire -- this
-    caught that exact bug for the "Document ... too big" pattern."""
-    body = {
-        "type": "Malformed Interview",
-        "description": "Document affidavit.pdf is too big! Must be max 10485760, is 20000000",
-    }
+    caught that exact bug for a pattern anchored to the start."""
+    body = {"type": "Malformed Interview", "description": "Amount in controversy required"}
 
     message = describe_efsp_error(FakeResponse(400, body))
 
-    assert "10,485,760-byte limit" in message
+    assert "doesn't collect yet" in message
+
+
+@pytest.mark.parametrize(
+    ("description", "expected"),
+    [
+        (
+            "Document affidavit.pdf is too big! Must be max 26214400, is 30000000",
+            '"affidavit.pdf", including any attachments, is over this court\'s 25 MB limit for one document.',
+        ),
+        (
+            "Document  is too big! Must be max 10000000, is 20000000",
+            "One of your documents, including any attachments, is over this court's 9.5 MB limit",
+        ),
+        (
+            "All Documents combined are too big! Must be max52428800, are 60000000",
+            "more than this court's 50 MB limit for one filing.",
+        ),
+    ],
+)
+def test_size_rejection_gives_the_limit_in_mb_and_links_to_the_files(description, expected):
+    from unittest.mock import Mock
+
+    from efile.services.efsp_errors import error_actions, rejected_for_size
+
+    response = FakeResponse(500, {"type": "Malformed Interview", "description": description})
+
+    message = describe_efsp_error(response)
+
+    assert expected in message
+    assert "Must be max" not in message
+    assert rejected_for_size(response)
+    draft = Mock(pk=42, jurisdiction="illinois")
+    draft.parties.all.return_value = []
+    actions = error_actions(draft, {}, [], message=message)
+    assert [action["url"] for action in actions] == [
+        "/jurisdiction/illinois/upload-documents/?draft=42&return_to=review"
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        None,
+        {"type": "Server Error", "description": "All Documents combined are too big! Must be max1, are 2"},
+        {"type": "Malformed Interview", "description": "Amount in controversy required"},
+        {"error": "All Documents combined are too big! Must be max1, are 2"},
+        {"type": "Malformed Interview", "description": "All Documents combined are too big! Must be max1, are 2. ?"},
+    ],
+)
+def test_only_the_exact_size_rejection_proves_nothing_was_filed(body):
+    from efile.services.efsp_errors import rejected_for_size
+
+    assert not rejected_for_size(FakeResponse(500, body, text="Bad Gateway" if body is None else None))
 
 
 def test_non_json_body_falls_back_to_the_status_and_text():

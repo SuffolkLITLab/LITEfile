@@ -9,7 +9,7 @@ from django.test import override_settings
 from pypdf import PdfReader
 
 from efile.services.document_preparation import PreparationError, prepare_document, store_prepared_document
-from efile.tests.pdf_helpers import docx_bytes, pdf_bytes
+from efile.tests.pdf_helpers import docx_bytes, pdf_bytes, pdf_of_size
 
 
 @pytest.fixture(autouse=True)
@@ -146,10 +146,12 @@ def test_jurisdiction_can_keep_interactive_pdf_byte_identical():
 
 def test_oversize_prepared_output_is_rejected():
     with (
-        override_settings(MAX_FILE_SIZE=4096),
-        patch("efile.services.document_preparation.requests.post", return_value=service_response(b"x" * 4097)),
+        override_settings(MAX_FILE_SIZE_MB=1, MAX_FILE_SIZE=1024 * 1024),
+        patch(
+            "efile.services.document_preparation.requests.post", return_value=service_response(b"x" * (1024 * 1024 + 1))
+        ),
     ):
-        with pytest.raises(PreparationError, match="over 10 MB"):
+        with pytest.raises(PreparationError, match="over 1 MB"):
             prepare_document(upload(docx_bytes(), "brief.docx"), "vermont")
 
 
@@ -240,3 +242,10 @@ def test_a_leftover_widget_that_still_holds_an_answer_is_rejected():
     with patch("efile.services.document_preparation.requests.post", return_value=service_response(output)):
         with pytest.raises(PreparationError, match="could not prepare this form"):
             prepare_document(upload(pdf_bytes(form_value="Filled answer")), "vermont")
+
+
+def test_file_size_boundary_accepts_25_mib_and_rejects_one_byte_more():
+    exact = pdf_of_size(25 * 1024 * 1024)
+    assert prepare_document(upload(exact), "illinois").content == exact
+    with pytest.raises(PreparationError, match="25 MB"):
+        prepare_document(upload(exact + b" "), "illinois")

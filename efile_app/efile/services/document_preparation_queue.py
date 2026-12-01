@@ -88,8 +88,11 @@ def _enqueue(draft, files, request_token, replacement_id):
         replacement_id = int(replacement_id) if replacement_id else None
     except (ValueError, TypeError) as error:
         raise PreparationError("Reload the upload page and try again.") from error
-    if len(files) > 10:
-        raise PreparationError("Choose up to 10 files at a time. You can add more after these are ready.")
+    if len(files) > settings.DOCUMENT_PREPARATION_BATCH_FILES:
+        raise PreparationError(
+            f"Choose up to {settings.DOCUMENT_PREPARATION_BATCH_FILES} files at a time. "
+            "You can add more after these are ready."
+        )
     manifests = []
     total = 0
     for file in files:
@@ -99,7 +102,7 @@ def _enqueue(draft, files, request_token, replacement_id):
         data = file.read(settings.MAX_FILE_SIZE + 1)
         file.seek(0)
         if not data or len(data) > settings.MAX_FILE_SIZE:
-            raise PreparationError("Choose a file that is not empty and is up to 10 MB.")
+            raise PreparationError(f"Choose a file that is not empty and is up to {settings.MAX_FILE_SIZE_MB} MB.")
         total += len(data)
         if total > settings.DOCUMENT_PREPARATION_BATCH_BYTES:
             raise PreparationError("Choose up to 50 MB at a time. You can add more files after these are ready.")

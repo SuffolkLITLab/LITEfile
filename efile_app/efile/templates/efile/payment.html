@@ -132,9 +132,10 @@
                                     <select id="waiver-filing-type" class="form-select mb-2"></select>
                                     <label for="waiver-document-type">{% translate "Who can see this document?" %}</label>
                                     <select id="waiver-document-type" class="form-select mb-2"></select>
-                                    <label for="waiver-file">{% translate "Fee waiver document (PDF or Word, up to 10 MB)" %}</label>
+                                    <label for="waiver-file">{% blocktranslate %}Fee waiver document (PDF or Word, up to {{ max_file_size_mb }} MB){% endblocktranslate %}</label>
                                     <input type="file"
                                            id="waiver-file"
+                                           data-max-file-bytes="{{ max_file_size_bytes }}"
                                            accept=".pdf,.doc,.docx"
                                            class="form-control mb-2" />
                                     <button type="button"
@@ -221,5 +222,6 @@
     <script src="{% static 'js/filing-payload.js' %}"></script>
     <script src="{% static 'js/document-checks.js' %}"></script>
     <script src="{% static 'js/payment.js' %}"></script>
+    <script src="{% static 'js/upload-limits.js' %}"></script>
     <script src="{% static 'js/waiver-upload.js' %}"></script>
 {% endblock extra_js %}

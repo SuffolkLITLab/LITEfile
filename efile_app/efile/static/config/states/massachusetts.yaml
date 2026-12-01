@@ -318,6 +318,11 @@ fee_waiver:
       description: "Use your income after taxes. You may have fees waived."
   document_guidance: "Include an Affidavit of Indigency each time you file with a fee waiver."
 
+# Shown with the upload notices as the total size most courts accept in one filing.
+# From court policies on the Tyler test server, 2026-11-30: 151 of 169 courts; the
+# others allow 55 or 75 MB.
+typical_filing_limit_mb: 35
+
 # Standard notices shown before upload, before a court is selected.
 # Source: https://efile-test.suffolklitlab.org/jurisdictions/massachusetts/codes/courts/665/disclaimer_requirements
 # Retrieved 2026-09-29. Review still uses the selected court’s live requirements.

@@ -3,8 +3,9 @@
  * Features: CSRF handling, request building, error handling
  */
 class ApiUtils {
-    // Fee quotes can exceed the generic 30-second request budget at some courts.
-    static FEE_TIMEOUT_MS = 120000;
+    // Fee quotes can take minutes for large files. Outlast the server's own
+    // court checks and its EFSP_FEE_READ_TIMEOUT_SECONDS, so its answer arrives.
+    static FEE_TIMEOUT_MS = 270000;
 
     // Filing submission may involve several downstream court operations. Keep
     // this longer than the server's default 300-second read timeout so the server

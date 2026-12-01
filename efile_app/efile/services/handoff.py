@@ -20,7 +20,6 @@ from efile.services.filing_plans import _codes
 from efile.utils.config_loader import config_loader
 from efile.workflow import ExistingCase, WorkflowStepKey
 
-MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 PERSON_FIELDS = (
     "first_name",
     "middle_name",
@@ -227,8 +226,8 @@ def validate_payload(payload, source_config, files, *, require_lead=True):
         ):
             raise HandoffError("return_url must use an allowed HTTPS origin.")
     documents = payload.get("documents", [])
-    if not isinstance(documents, list) or len(documents) > 20:
-        raise HandoffError("documents must be a list of up to 20 documents.")
+    if not isinstance(documents, list) or len(documents) > settings.LITEFILE_HANDOFF_MAX_DOCUMENTS:
+        raise HandoffError(f"documents must be a list of up to {settings.LITEFILE_HANDOFF_MAX_DOCUMENTS} documents.")
     ids = set()
     leads = 0
     for document in documents:
@@ -245,8 +244,8 @@ def validate_payload(payload, source_config, files, *, require_lead=True):
         uploaded = files.get(key)
         if uploaded is None:
             raise HandoffError(f"Upload the PDF or Word file for document {key}.")
-        if uploaded.size > MAX_DOCUMENT_BYTES:
-            raise HandoffError("Each document must be at most 10 MB.")
+        if uploaded.size > settings.MAX_FILE_SIZE:
+            raise HandoffError(f"Each document must be at most {settings.MAX_FILE_SIZE_MB} MB.")
         digest = hashlib.sha256()
         # Content validation and PDF/Word preparation share the app upload
         # pipeline, which distinguishes unfixable input from service outages.

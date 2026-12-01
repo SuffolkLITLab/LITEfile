@@ -143,7 +143,7 @@ steps:
       
       **Document Requirements:**
       - **Format:** All documents must be in PDF format with text that can be read clearly
-      - **Size Limit:** Each document must be under 10MB
+      - **Size Limit:** Each document must be 25 MB or less
     form_blocks:
       - type: document_upload
         label: "Lead Document"
@@ -152,7 +152,7 @@ steps:
           required: true
           file_types: ["pdf"]
           validate_form_filled: true
-          max_size_mb: 10
+          max_size_mb: 25
           tooltip: "Your main petition document - this is the primary filing for your case."
       
       - type: select

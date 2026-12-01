@@ -64,6 +64,13 @@ document.addEventListener("DOMContentLoaded", () => {
             (!file.files.length ? file : confidentiality).focus();
             return;
         }
+        const limits = window.UploadLimits;
+        const problem = limits?.uploadProblem(file.files, limits.limitsFrom(file));
+        if (problem) {
+            status.textContent = problem;
+            file.focus();
+            return;
+        }
         const body = new FormData();
         body.append("document", file.files[0]);
         body.append("filing_type", filing.value);

@@ -116,8 +116,12 @@ mean the person operating the browser is necessarily a party.
 
 Documents use stable source IDs, `lead` or `supporting` roles, and SHA-256 hashes.
 A nonempty handoff bundle must contain exactly one lead; the lead can appear
-anywhere in the list. The limits are 20 PDFs, 10 MB
-per PDF, 100 parties, and 512 KB of JSON metadata. Unknown source facts and numeric
+anywhere in the list. The limits are 20 PDFs, 25 MB
+per PDF, 100 parties, and 512 KB of JSON metadata. A whole request can be at
+most 501 MB (20 PDFs of 25 MB, plus 1 MB for metadata and form boundaries). Each
+court also limits the size of a document and of a filing, often well below that.
+LITEfile applies those limits when the filer calculates fees or submits, not when
+it receives the handoff. Unknown source facts and numeric
 suggestions remain in the receipt; numeric suggestions never populate resolved
 court-code fields. Supported questionnaire answers `has_children` and
 `child_count` also populate their normal filing fields.
@@ -200,7 +204,8 @@ idempotency_key)` identifies one request. Reusing either identity with different
 content returns HTTP 409. Retry uncertain network outcomes with the **same**
 payload, key, document IDs, and hashes. Do not make a new source ID on timeout.
 Invalid schemas or PDF hashes return HTTP 400, bad authentication HTTP 401,
-unauthorized jurisdictions HTTP 403, and unavailable document storage HTTP 503.
+unauthorized jurisdictions HTTP 403, a request over the size limit HTTP 413, and
+unavailable document storage HTTP 503.
 
 ## Resolve and repair filing details
 

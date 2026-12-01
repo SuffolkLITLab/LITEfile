@@ -34,6 +34,11 @@ def jurisdiction_context(request):
         "jurisdiction": current_jurisdiction,
         "show_cook_county_warning": settings.SHOW_COOK_COUNTY_WARNING,
         "config": config,
+        "max_file_size_mb": settings.MAX_FILE_SIZE_MB,
+        "max_file_size_bytes": settings.MAX_FILE_SIZE,
+        "max_batch_bytes": settings.DOCUMENT_PREPARATION_BATCH_BYTES,
+        "max_batch_mb": settings.DOCUMENT_PREPARATION_BATCH_BYTES // (1024 * 1024),
+        "max_batch_files": settings.DOCUMENT_PREPARATION_BATCH_FILES,
         "document_checklists_enabled": config.get("document_checklists_enabled", True) is not False,
     }
 

@@ -2,5 +2,7 @@ import os
 
 from django.core.asgi import get_asgi_application
 
+from efile.request_limits import RequestBodyLimit
+
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "efile.settings")
-application = get_asgi_application()
+application = RequestBodyLimit(get_asgi_application())
