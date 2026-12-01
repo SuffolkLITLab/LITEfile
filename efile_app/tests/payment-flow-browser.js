@@ -383,6 +383,15 @@ async function main() {
         await screenshot("browser-failure-4.png");
         throw error;
     }
+    await page.goto(config.baseUrl + config.peopleUrl);
+    const back = page.locator(".workflow-actions").getByRole("link", {
+        name: "Back",
+        exact: true
+    });
+    await back.click();
+    await page.waitForURL(/your-information/);
+    await back.click();
+    await page.locator("#organize-documents-form").waitFor();
     assert.deepEqual(errors, []);
     console.log("Fees browser validation passed.");
     await browser.close();
