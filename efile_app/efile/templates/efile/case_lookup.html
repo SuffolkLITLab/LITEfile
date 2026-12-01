@@ -64,8 +64,19 @@
             </div>
             <div class="alert alert-warning" id="lookup-error" role="alert" hidden></div>
             <div class="workflow-actions">
-                <a class="btn btn-outline-secondary"
-                   href="{% url 'extraction_review' jurisdiction %}{% if return_to %}?return_to={{ return_to }}{% endif %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% if return_to == "review" and can_return_to_review %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'case_review' jurisdiction %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back to review" %}</a>
+                {% elif return_to == "review" %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'extraction_review' jurisdiction %}?return_to=review"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% elif return_to == "handoff" and handoff_draft_id %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'handoff_review' handoff_draft_id %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% else %}
+                    <a class="btn btn-outline-secondary"
+                       href="{% url 'extraction_review' jurisdiction %}"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Back" %}</a>
+                {% endif %}
                 <button class="btn btn-primary" id="find-case-button" type="submit">
                     <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> {% translate "Find my case" %}
                 </button>
