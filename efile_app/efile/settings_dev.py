@@ -95,8 +95,11 @@ EFSP_TEST_DOCUMENT_URL = os.getenv("EFSP_TEST_DOCUMENT_URL", "").strip()
 FILING_GUIDANCE_DEMO_FILE = os.getenv("FILING_GUIDANCE_DEMO_FILE", "").strip()
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost",
+    "http://localhost:8000",
     "http://127.0.0.1",
-    "http://::1",
+    "http://127.0.0.1:8000",
+    "http://[::1]",
+    "http://[::1]:8000",
     "http://testserver",
 ]
 
