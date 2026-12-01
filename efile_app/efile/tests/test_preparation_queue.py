@@ -242,7 +242,7 @@ def test_http_acceptance_resume_and_ownership(draft, storage, client, django_use
     page = client.get(url)
     assert "Preparing your documents…" in page.content.decode()
     assert b"spinner-border" in page.content
-    assert b"this page will update automatically" in page.content
+    assert b"This page will update when they are ready." in page.content
     from bs4 import BeautifulSoup
 
     panel = BeautifulSoup(page.content, "html.parser").select_one("#preparation-state")
