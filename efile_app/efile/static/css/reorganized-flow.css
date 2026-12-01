@@ -306,6 +306,13 @@
     font-size: 0.92rem;
 }
 
+.upload-ai-help {
+    display: inline-flex;
+    width: 1.75rem;
+    height: 1.75rem;
+    vertical-align: middle;
+}
+
 .ai-choice__note {
     color: var(--text-muted);
     font-size: 0.86rem;

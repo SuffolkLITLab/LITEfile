@@ -167,14 +167,16 @@
                                data-preference-url="{% url 'upload_documents' jurisdiction %}?draft={{ filing_draft.id }}"
                                {% if ai_opted_out %}checked{% endif %} />
                         <label class="form-check-label" for="ai-opt-out">{% translate "Do not use AI to read my documents" %}</label>
-                        <button class="extraction-marker-help"
-                                type="button"
-                                id="ai-explainer"
-                                popovertarget="ai-explainer-content"
-                                aria-label="{% translate "How we use AI" %}"
-                                {% if ai_opted_out %}hidden{% endif %}>
-                            <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
-                        </button>
+                        <span class="upload-ai-help">
+                            <button class="extraction-marker-help"
+                                    type="button"
+                                    id="ai-explainer"
+                                    popovertarget="ai-explainer-content"
+                                    aria-label="{% translate "How we use AI" %}"
+                                    {% if ai_opted_out %}hidden{% endif %}>
+                                <i class="fa-regular fa-circle-question" aria-hidden="true"></i>
+                            </button>
+                        </span>
                         <div id="ai-explainer-content" class="case-number-help" popover>
                             <strong>{% translate "How we use AI" %}</strong>
                             <p>{% translate "AI reads your file and suggests court filing choices. Check the answers before you file." %}</p>
@@ -194,12 +196,6 @@
                             <label class="form-check-label" for="ai-remember-choice">{% translate "Use this choice for future filings" %}</label>
                         </div>
                     </details>
-                    <p class="ai-choice__note ai-choice__note--off"
-                       id="ai-note-off"
-                       {% if not ai_opted_out %}hidden{% endif %}>
-                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-                        {% translate "AI is off. We will only use rules like matching exact text to fill in answers." %}
-                    </p>
                     {% comment %}
             The account-wide answer has no other screen, so the page it is set
             from is also the page that says it is in force.
@@ -221,6 +217,12 @@
                 {% endif %}
             </fieldset>
         </div>
+        <p class="ai-choice__note ai-choice__note--off"
+           id="ai-note-off"
+           {% if not ai_opted_out %}hidden{% endif %}>
+            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+            {% translate "AI is off. We will only use rules like matching exact text to fill in answers." %}
+        </p>
     </section>
     <dialog id="main-document-dialog"
             class="main-document-dialog"

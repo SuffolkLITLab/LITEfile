@@ -128,12 +128,21 @@ async function main() {
         await page.locator("#ai-explainer-content:popover-open").waitFor();
         await page.keyboard.press("Escape");
         const choice = page.locator("#ai-opt-out");
+        const actionPositions = () => page.locator(".upload-navigation > a, #ai-opt-out, #continue-to-analysis").evaluateAll(
+            controls => controls.map(control => {
+                const rect = control.getBoundingClientRect();
+                return [rect.left + window.scrollX, rect.top + window.scrollY];
+            })
+        );
         for (const checked of [true, false, true]) {
+            const positions = await actionPositions();
             await Promise.all([
                 page.waitForResponse(response => response.request().method() === "POST" && response.url().includes("upload-documents")),
                 choice.setChecked(checked)
             ]);
             await page.waitForFunction(() => !document.getElementById("continue-to-analysis").disabled);
+            assert.deepEqual(await actionPositions(), positions);
+            assert.equal(await page.locator("#ai-note-off").isVisible(), checked);
             await page.reload();
             assert.equal(await choice.isChecked(), checked);
             assert.equal(await help.isVisible(), !checked);

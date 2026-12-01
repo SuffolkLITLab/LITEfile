@@ -32,7 +32,6 @@
     const aiNoteOff = document.getElementById("ai-note-off");
     const aiExplainer = document.getElementById("ai-explainer");
     const aiExplainerContent = document.getElementById("ai-explainer-content");
-    const aiRemember = document.getElementById("ai-remember");
     const aiRememberChoice = document.getElementById("ai-remember-choice");
     const selectedFiles = new Map();
     const mainDialog = document.getElementById("main-document-dialog");
@@ -333,7 +332,6 @@
                 label.hidden = !optedOut;
             });
             aiChoiceTouched = true;
-            if (aiRemember) aiRemember.open = true;
             saveAiPreference();
         });
         aiOptOut.disabled = false;
