@@ -57,15 +57,15 @@
                 {% if documents %}
                     <details class="mb-3" id="replace-document-disclosure">
                         <summary>{% translate "Replace a document" %}</summary>
-                        <label for="replace-document">Add or replace a document</label>
+                        <label class="visually-hidden" for="replace-document">{% translate "Document to replace" %}</label>
                         <select id="replace-document"
                                 name="replace_document_id"
                                 autocomplete="off"
                                 class="form-select mb-3">
-                            <option value="">Add documents</option>
-                            {% for document in documents %}<option value="{{ document.pk }}">Replace {{ document.name }}</option>{% endfor %}
+                            <option value="">{% translate "Add documents" %}</option>
+                            {% for document in documents %}<option value="{{ document.pk }}">{% blocktranslate with name=document.name %}Replace {{ name }}{% endblocktranslate %}</option>{% endfor %}
                         </select>
-                        <p>Select a document, then choose its replacement file. Your filing choices stay saved.</p>
+                        <p>{% translate "Select a document, then choose its replacement file. Your filing choices stay saved." %}</p>
                     </details>
                 {% endif %}
                 {% ui_text "upload_documents.document_rules_help" as document_rules_help %}
