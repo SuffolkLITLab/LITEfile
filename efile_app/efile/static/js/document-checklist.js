@@ -15,7 +15,10 @@
     document.querySelectorAll('input[type="file"][name="document"]').forEach((input) => {
         input.addEventListener("change", () => {
             input.setCustomValidity(problemWith(input));
-            input.reportValidity();
+            if (!input.reportValidity()) {
+                input.value = "";
+                input.setCustomValidity("");
+            }
         });
     });
 
