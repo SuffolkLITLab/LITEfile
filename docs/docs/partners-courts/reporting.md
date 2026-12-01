@@ -75,13 +75,14 @@ inferred from the filing status or reported as standardized codes.
 AI review metrics compare selected court/category/type/filing codes, filing phase,
 party names/sides, and an unconfirmed existing-case number against the submitted
 confirmation choices. Existing-case court lookup results are not counted as user
-edits; explicitly rejecting an AI filing-type proposal is. Blank or unresolved
+edits; keeping or explicitly rejecting an AI filing-type proposal is counted. Blank or unresolved
 suggestions and non-AI analysis are excluded. Repeated confirmation counts each
 source/field once; a replacement or new extraction starts a new observation.
 
 The latest confirmation's `changed`/`unchanged` state is available on transmission,
 court acceptance, return, and inferred rejection-category events. A replaced or
-unreviewed source has no inherited review result. This records what happened at
+unreviewed source has no inherited review result. A confirmed extraction with no
+comparable suggestions is `unknown`, rather than `unreviewed`. This records what happened at
 confirmation, not every later edit. `unchanged` does not establish correctness;
 `changed` or a returned filing does not establish AI fault. Reporting is marginal:
 it does not join an individual user's edits to their clerk's comments.

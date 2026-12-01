@@ -5,9 +5,10 @@ from unittest.mock import patch
 import pytest
 from django.urls import reverse
 
-from efile.models import DocumentExtraction, FilingDraft, FilingMetadataEvent, UsageCounter, UsageEvent
+from efile.models import DocumentExtraction, FilingDraft, FilingMetadataEvent, FilingParty, UsageCounter, UsageEvent
 from efile.services.ai_review_analytics import record_ai_review, review_state
 from efile.services.analytics import drain_events, record_court_detail
+from efile.services.people import claim_party_as_filer
 from efile.tests.helpers import reviewed_document
 from efile.workflow import WorkflowStepKey
 
@@ -119,3 +120,112 @@ def test_existing_case_codes_are_not_user_edits_and_failure_does_not_block(draft
         draft.existing_case = "new"
         draft.save()
         record_ai_review(draft)  # A broken analytics store cannot interrupt confirmation.
+
+
+def test_filing_type_comparison_uses_the_saved_document_code(client, draft):
+    extraction = DocumentExtraction.objects.get(document__draft=draft)
+    extraction.classification["filing type"] = {"status": "selected", "route_key": "100"}
+    extraction.save()
+    for selected, state in [("100", "unchanged"), ("200", "changed"), ("100", "unchanged")]:
+        assert confirm(client, draft, filing_type_code=selected, party_name=["Alex Rivera"]).status_code == 302
+        draft.refresh_from_db()
+        assert draft.documents.get(role="lead").filing_type_code == selected
+        assert review_state(draft) == state
+        if selected == "100" and not UsageEvent.objects.filter(metric="ai_field_changed").exists():
+            assert not FilingMetadataEvent.objects.get(kind="ai_review").value["fields"]["filing_type"]
+    assert UsageEvent.objects.filter(metric="ai_field_reviewed", dimensions__ai_field="filing_type").count() == 1
+    assert UsageEvent.objects.filter(metric="ai_field_changed", dimensions__ai_field="filing_type").count() == 1
+    assert [entry.value["fields"]["filing_type"] for entry in draft.metadata_events.filter(kind="ai_review")] == [
+        False,
+        True,
+        False,
+    ]
+
+
+@pytest.mark.parametrize("rejected", [False, True])
+def test_existing_case_proposals_count_both_acceptance_and_rejection(client, draft, rejected):
+    draft.existing_case = "existing"
+    draft.extracted_guesses = {"filing type": "Motion"}
+    draft.save()
+    extraction = DocumentExtraction.objects.get(document__draft=draft)
+    extraction.evidence = {"filing phase": "subsequent"}
+    extraction.save()
+    for _ in range(2):
+        assert (
+            confirm(
+                client, draft, existing_case="existing", reject_filing_proposal="yes" if rejected else ""
+            ).status_code
+            == 302
+        )
+    assert UsageEvent.objects.filter(metric="ai_field_reviewed", dimensions__ai_field="filing_type").count() == 1
+    assert UsageEvent.objects.filter(metric="ai_field_changed", dimensions__ai_field="filing_type").count() == int(
+        rejected
+    )
+    draft.refresh_from_db()
+    assert review_state(draft) == ("changed" if rejected else "unchanged")
+
+
+def test_replaced_source_does_not_inherit_a_proposal_rejection(client, draft):
+    draft.existing_case = "existing"
+    draft.extracted_guesses = {"filing type": "Old suggestion"}
+    draft.save()
+    extraction = DocumentExtraction.objects.get(document__draft=draft)
+    extraction.evidence = {"filing phase": "subsequent"}
+    extraction.save()
+    assert confirm(client, draft, existing_case="existing", reject_filing_proposal="yes").status_code == 302
+    draft.refresh_from_db()
+    assert review_state(draft) == "changed"
+    draft.documents.update(s3_key="replacement.pdf")
+    draft.extracted_guesses = {"filing type": "New suggestion"}
+    draft.save()
+    assert confirm(client, draft, existing_case="existing").status_code == 302
+    draft.refresh_from_db()
+    assert draft.filing_type_proposal["rejected"]  # The old operational receipt can remain.
+    assert review_state(draft) == "unchanged"
+    assert UsageEvent.objects.filter(metric="ai_field_reviewed", dimensions__ai_field="filing_type").count() == 2
+    assert UsageEvent.objects.filter(metric="ai_field_changed", dimensions__ai_field="filing_type").count() == 1
+    record_court_detail(draft, "replacement-filing", {"status": "accepted"})
+    assert UsageEvent.objects.get(metric="court_accepted").dimensions["ai_review_state"] == "unchanged"
+
+
+def test_claimed_filer_remains_in_the_party_comparison_on_return(client, draft):
+    filer = FilingParty.objects.create(draft=draft, role="filer", first_name="Alex", last_name="Rivera")
+    assert confirm(client, draft, party_name=["Alex Rivera"]).status_code == 302
+    draft.refresh_from_db()
+    assert review_state(draft) == "unchanged"
+    claim_party_as_filer(draft, draft.parties.get(role="other"))
+    assert not draft.parties.filter(role="other").exists()
+    # The confirmation form no longer offers a separate caption row for self.
+    assert confirm(client, draft, party_id=[], party_name=[], party_side=[]).status_code == 302
+    draft.refresh_from_db()
+    assert review_state(draft) == "unchanged"
+    assert not UsageEvent.objects.filter(metric="ai_field_changed").exists()
+    # A genuine name correction still registers after the row was absorbed.
+    filer.refresh_from_db()
+    filer.first_name = "Alexis"
+    filer.save()
+    assert confirm(client, draft, party_id=[], party_name=[], party_side=[]).status_code == 302
+    assert UsageEvent.objects.get(metric="ai_field_changed").dimensions["ai_field"] == "parties"
+
+
+def test_filer_is_not_double_counted_before_caption_row_is_absorbed(client, draft):
+    FilingParty.objects.create(
+        draft=draft, role="filer", first_name="Alex", last_name="Rivera", party_side="initiating"
+    )
+    assert confirm(client, draft, party_name=["Alex Rivera"]).status_code == 302
+    draft.refresh_from_db()
+    assert review_state(draft) == "unchanged"
+
+
+def test_confirmation_without_comparable_suggestions_is_unknown_not_unreviewed(client, draft):
+    draft.extracted_guesses = {}
+    draft.save()
+    extraction = DocumentExtraction.objects.get(document__draft=draft)
+    extraction.classification = {}
+    extraction.evidence = {}
+    extraction.save()
+    assert review_state(draft) == "unreviewed"
+    assert confirm(client, draft, party_id=[], party_name=[], party_side=[]).status_code == 302
+    draft.refresh_from_db()
+    assert review_state(draft) == "unknown"
+    assert not UsageEvent.objects.filter(metric__in=["ai_field_reviewed", "ai_field_changed"]).exists()

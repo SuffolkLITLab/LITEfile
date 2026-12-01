@@ -6,9 +6,10 @@ import logging
 from django.db import transaction
 
 from efile.models import DocumentExtraction, FilingDocument, FilingMetadataEvent
-from efile.party_sides import PartySide
+from efile.party_sides import PartySide, side_for_party_type_name
 from efile.services.extracted_parties import extracted_party_suggestions, party_display_name
 from efile.services.extraction_confirmation import extraction_review_fingerprint
+from efile.services.filing_type_proposals import current_proposal
 from efile.workflow import ExistingCase
 
 logger = logging.getLogger(__name__)
@@ -21,12 +22,16 @@ AI_REVIEW_STATES = frozenset({"changed", "unchanged", "unreviewed", "not_ai", "u
 def _ai_extraction(draft):
     if draft.ai_assistance_opted_out:
         return None
-    return DocumentExtraction.objects.filter(
-        document__draft=draft,
-        document__role=FilingDocument.Role.LEAD,
-        status=DocumentExtraction.Status.COMPLETE,
-        analysis_metadata__analysis_mode="ai",
-    ).first()
+    return (
+        DocumentExtraction.objects.select_related("document")
+        .filter(
+            document__draft=draft,
+            document__role=FilingDocument.Role.LEAD,
+            status=DocumentExtraction.Status.COMPLETE,
+            analysis_metadata__analysis_mode="ai",
+        )
+        .first()
+    )
 
 
 def _normalized(value):
@@ -45,7 +50,12 @@ def reviewed_fields(draft, extraction):
         ):
             selected = (extraction.classification or {}).get(level, {})
             if selected.get("status") == "selected" and selected.get("route_key"):
-                changes[level.replace(" ", "_")] = str(selected["route_key"]) != str(getattr(draft, attribute))
+                # Saving a document syncs its code through a separate draft
+                # instance. The view's draft can still hold the previous code.
+                actual_value = (
+                    extraction.document.filing_type_code if level == "filing type" else getattr(draft, attribute)
+                )
+                changes[level.replace(" ", "_")] = str(selected["route_key"]) != str(actual_value)
         suggested = [
             (_normalized(row["name"]), row["side"])
             for row in extracted_party_suggestions(draft.extracted_guesses)
@@ -56,13 +66,22 @@ def reviewed_fields(draft, extraction):
                 (_normalized(party_display_name(party)), party.party_side)
                 for party in draft.parties.filter(role="other")
             ]
+            # "That party is me" folds a caption row into the account's filer
+            # row. Include it on a return visit without counting it twice if
+            # the caption row has not yet been absorbed.
+            filer = draft.parties.filter(role="filer").first()
+            if filer:
+                side = filer.party_side or side_for_party_type_name(filer.party_type_name)
+                name = _normalized(party_display_name(filer))
+                if name and side in {PartySide.INITIATING, PartySide.RESPONDING} and (name, side) not in actual:
+                    actual.append((name, side))
             changes["parties"] = sorted(suggested) != sorted(actual)
     else:
         # Court lookup owns an existing case's classification. Do not count
         # its codes as user corrections of the AI classification.
-        proposal = draft.filing_type_proposal or {}
-        if proposal.get("source") == "ai" and proposal.get("name") and proposal.get("rejected"):
-            changes["filing_type"] = True
+        proposal = current_proposal(draft)
+        if proposal and proposal.get("source") == "ai" and proposal.get("name"):
+            changes["filing_type"] = bool(proposal.get("rejected"))
         # A confirmed court number is not an edit made on this screen.
         number = (draft.extracted_guesses or {}).get("docket number")
         if number and not draft.previous_case_id:
@@ -100,12 +119,10 @@ def record_ai_review(draft):
         if extraction is None:
             return
         changes = reviewed_fields(draft, extraction)
-        if not changes:
-            return
         fingerprint = extraction_review_fingerprint(draft)
         value = {
             "fingerprint": fingerprint,
-            "state": "changed" if any(changes.values()) else "unchanged",
+            "state": "changed" if any(changes.values()) else "unchanged" if changes else "unknown",
             "fields": changes,
         }
         with transaction.atomic():
