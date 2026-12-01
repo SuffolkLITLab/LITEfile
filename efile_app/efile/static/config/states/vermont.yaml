@@ -327,6 +327,10 @@ fee_waiver:
   # Repeat-filing and prior-order requirements have not yet been confirmed.
   document_guidance: "Include your waiver form or order. Ask the court if an earlier order covers this filing. If you don't pay, have a waiver order, or upload a fee waiver form, the court will reject your filing."
 
+# Shown with the upload notices as the total size most courts accept in one filing.
+# From court policies on the Tyler test server, 2026-11-30: all 22 courts.
+typical_filing_limit_mb: 50
+
 # Standard notices shown before upload, before a court is selected.
 # Source: https://efile-test.suffolklitlab.org/jurisdictions/vermont/codes/courts/sc:addison/disclaimer_requirements
 # Retrieved 2026-09-29. Review still uses the selected court’s live requirements.

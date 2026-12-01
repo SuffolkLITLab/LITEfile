@@ -105,7 +105,13 @@ def _failed_before_external_call(payload: dict) -> bool:
 
 
 def _confirmed_api_rejection(payload: dict) -> bool:
-    """True when the filing API answered with a 4xx: the filing was definitely not accepted."""
+    """True when the filing was definitely not accepted.
+
+    That is a 4xx from the filing API, or a rejection it made before sending
+    anything to the court.
+    """
+    if payload.get("rejected_before_filing") is True:
+        return True
     code = payload.get("api_status_code")
     # A timeout is ambiguous, and a conflict can mean the filing already exists.
     return isinstance(code, int) and 400 <= code < 500 and code not in (408, 409)

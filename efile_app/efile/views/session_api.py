@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods
 from efile.api.suffolk_api_views import get_tyler_token
 
 from ..services.current_drafts import get_current_draft
-from ..services.efsp_errors import describe_efsp_error, efsp_error_problems, error_actions
+from ..services.efsp_errors import describe_efsp_error, efsp_error_problems, error_actions, rejected_for_size
 from ..services.efsp_payload import PayloadValidationError, prepare_efile_payload
 from ..services.extraction_fields import EXTRACTION_FIELDS, EXTRACTION_HINTS
 from ..services.filing_availability import outgoing_unavailable_message
@@ -279,6 +279,7 @@ def forward_final_filing(request, data):
                 logger.error(f"API Error - Status: {response.status_code}")
 
                 error_message = describe_efsp_error(response, payload=efile_data)
+                not_filed = rejected_for_size(response)
 
                 return JsonResponse(
                     {
@@ -289,8 +290,10 @@ def forward_final_filing(request, data):
                         ),
                         "api_status_code": response.status_code,
                         "api_response": response.text[:500] if response.text else "No response body",
+                        "rejected_before_filing": not_filed,
                     },
-                    status=response.status_code,
+                    # A size problem is the filing's to fix, not a server failure.
+                    status=400 if not_filed else response.status_code,
                 )
 
         except requests.RequestException as e:
