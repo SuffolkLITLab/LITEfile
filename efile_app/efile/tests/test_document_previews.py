@@ -328,8 +328,17 @@ def test_change_files_keeps_where_the_filer_came_from(client, preview_draft):
         preview = client.get(url("extraction_review", preview_draft) + "&return_to=review").content.decode()
     assert 'upload-documents/?return_to=review"' in preview
     upload = client.get(url("upload_documents", preview_draft) + "&return_to=review").content.decode()
-    # Both ways off the upload page lead back toward Review, not the start.
-    assert upload.count('href="/jurisdiction/vermont/extraction-review/?return_to=review"') == 2
+    # Back returns directly; the forward action first confirms how to read the document.
+    target = 'href="/jurisdiction/vermont/extraction-review/?return_to=review"'
+    assert target in upload
+    assert "Check my document" in upload
+    assert f'data-preference-url="/jurisdiction/vermont/upload-documents/?draft={preview_draft.pk}"' in upload
+    client.post(url("upload_documents", preview_draft), {"action": "confirm_analysis", "ai_opt_out": "yes"})
+    job = preview_draft.documents.get(role="lead").extraction
+    job.status = "complete"
+    job.save(update_fields=["status"])
+    upload = client.get(url("upload_documents", preview_draft) + "&return_to=review").content.decode()
+    assert upload.count(target) == 2
     unknown = client.get(url("upload_documents", preview_draft) + "&return_to=elsewhere").content.decode()
     assert "return_to" not in unknown
 
