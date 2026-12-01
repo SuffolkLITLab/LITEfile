@@ -74,7 +74,11 @@ With `format: html`, write the body as Markdown. Use `|-` in YAML to keep
 line breaks. Use `**bold**` for labels, start each bullet with `- `, and
 write links as `[link text](https://example.org)`. A bare `$tracker_url`
 becomes “View filing status and next steps”. Subjects and `plain_text`
-bodies use the text as written. LITEfile supplies the progress tracker.
+bodies use the text as written. Case details, court contacts and optional
+paragraphs are inserted as literal text. A list item containing only an
+optional placeholder disappears when its value is empty. Put each proxy
+condition on its own line when it controls a list or paragraph. LITEfile
+supplies the progress tracker.
 
 ```yaml
 submission_notifications:

@@ -12,7 +12,7 @@ import java.util.Map;
  */
 public class RenderContract {
   private static final ObjectMapper JSON = new ObjectMapper();
-  private record Payload(Map<String, String> fields, String subject_probe) {}
+  private record Payload(Map<String, String> fields, String subject_probe, String markdown_probe) {}
   private static final List<String> EMAIL_FIELDS =
       List.of(
           "email_confirmation_subject",
@@ -102,6 +102,20 @@ public class RenderContract {
     if (!subjectProbe.equals("Filing update {{ status }}")
         || !bodyRenderedFromProbe.equals("Filing update Returned")) {
       throw new AssertionError("Subject pass-through and body rendering semantics changed");
+    }
+
+    // Optional so existing saved contract payloads can still be replayed.
+    if (payload.markdown_probe() != null) {
+      Map<String, String> branches = Map.of(
+          "Returned", "<ul> <li><strong>Read</strong> the notice.</li> <li>Call the clerk.</li> </ul>",
+          "Pending", "<ol> <li>Keep your $5 receipt.</li> </ol>");
+      for (var branch : branches.entrySet()) {
+        String rendered = jinjava.render(payload.markdown_probe(), Map.of("status", branch.getKey()));
+        String expected = "<p>Before</p> " + branch.getValue() + " <p>After</p>";
+        if (!rendered.strip().replaceAll("\\s+", " ").equals(expected)) {
+          throw new AssertionError("Incorrect Markdown branch for " + branch.getKey() + ": " + rendered);
+        }
+      }
     }
 
     String neutralBody = fields.get("neutral_contents");

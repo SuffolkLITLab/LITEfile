@@ -517,10 +517,9 @@ def test_delivery_placeholders_are_rejected_outside_email_bodies(field):
 @pytest.mark.parametrize("jurisdiction", config_loader.get_available_jurisdictions())
 @pytest.mark.parametrize("status", ["Returned", "under-review", "future status"])
 def test_current_email_templates_keep_their_copy_after_markdown_and_delivery(jurisdiction, status):
-    import re
-
     from bs4 import BeautifulSoup
     from django.template import Context, Engine
+    from markdown_it import MarkdownIt
 
     config = deepcopy(config_loader.load_jurisdiction_config(jurisdiction))
     notifications = config["submission_notifications"]
@@ -541,18 +540,22 @@ def test_current_email_templates_keep_their_copy_after_markdown_and_delivery(jur
             continue
         reference = engine.from_string(plain[field]).render(delivery)
         soup = BeautifulSoup(engine.from_string(value).render(delivery), "html.parser")
-        body = soup.select_one("div")
+        body = soup.select_one("#filing-message")
         assert body is not None
-        assert [a["href"] for a in body.find_all("a") if a.get("href") == tracker] == [tracker]
-        # The HTML version adds an accessible tracker label and renders Markdown punctuation.
-        reference = (
-            re.sub(r"(?m)^- ", "", reference).replace("**", "").replace(tracker, "View filing status and next steps")
-        )
-        assert body.get_text(" ", strip=True).split() == reference.split()
+        links = body.find_all("a", href=tracker)
+        assert len(links) == 1
+        if links[0].get_text() == "View filing status and next steps":
+            links[0].replace_with(tracker)
+        # These fixtures use plain filing values. Reading the source as Markdown
+        # gives an independent reference for wording, list items and emphasis.
+        expected = BeautifulSoup(MarkdownIt("commonmark", {"html": False}).render(reference), "html.parser")
+        assert body.get_text(" ", strip=True).split() == expected.get_text(" ", strip=True).split()
+        for selector in ("ul > li", "ol > li", "strong", "em"):
+            assert [tag.get_text(" ", strip=True).split() for tag in body.select(selector)] == [
+                tag.get_text(" ", strip=True).split() for tag in expected.select(selector)
+            ]
         assert not any(delimiter in str(body) for delimiter in ("{{", "{%", "$tracker_url"))
-        if any(line.startswith("- ") for line in plain[field].splitlines()):
-            assert body.select("ul > li")
-        assert [h.get_text() for h in soup.select("h1")] == ["Your filing update"]
+        assert soup.h1 and soup.h1.get_text() == "Your filing update"
 
 
 def test_email_markdown_uses_authored_structure_and_keeps_filing_values_literal():
@@ -578,7 +581,7 @@ def test_email_markdown_uses_authored_structure_and_keeps_filing_values_literal(
         "illinois",
         config,
     )
-    body = BeautifulSoup(fields["email_confirmation_contents"], "html.parser").select_one("div")
+    body = BeautifulSoup(fields["email_confirmation_contents"], "html.parser").select_one("#filing-message")
     assert body is not None
     assert [tag.get_text() for tag in body.select("strong")] == ["What’s next?"]
     assert [tag.get_text() for tag in body.select("em")] == ["receipt"]
@@ -591,3 +594,33 @@ def test_email_markdown_uses_authored_structure_and_keeps_filing_values_literal(
     assert title.replace("{{status}}", "%7B%7Bstatus%7D%7D") in body.get_text()
     assert "<b>Literal HTML</b> $25" in body.get_text()
     assert not body.select("b, img")
+
+
+@pytest.mark.parametrize("value, items", [("", ["Keep"]), ("\nOptional note", ["Optional note", "Keep"])])
+@pytest.mark.parametrize("marker, selector", [("-", "ul"), ("1.", "ol")])
+def test_optional_list_item_keeps_its_marker_only_when_present(value, items, marker, selector):
+    from bs4 import BeautifulSoup
+
+    from efile.services.notification_email_html import render_notification_email
+
+    template = f"Before\n{marker} $note\n{marker} Keep\n\nAfter"
+    html = render_notification_email(
+        "email_confirmation_contents", template, {"note": value, "tracker_url": "https://example.test/"}
+    )
+    soup = BeautifulSoup(html, "html.parser")
+    assert [li.get_text() for li in soup.select(f"#filing-message > {selector} > li")] == items
+
+
+@pytest.mark.parametrize(
+    "show, expected",
+    [(True, "<ul>\n<li>Read <strong>this</strong></li>\n</ul>"), (False, "<ol>\n<li>Wait</li>\n</ol>")],
+)
+def test_delivery_condition_owns_the_entire_markdown_block(show, expected):
+    from django.template import Context, Engine
+
+    from efile.services.notification_email_html import _markdown_body
+
+    template = "Before\n{% if show %}\n- Read **this**\n{% else %}\n1. Wait\n{% endif %}\nAfter"
+    body = _markdown_body(template, {"tracker_url": "https://example.test/"})
+    rendered = Engine().from_string(body).render(Context({"show": show}))
+    assert rendered.split() == f"<p>Before</p> {expected} <p>After</p>".split()

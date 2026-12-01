@@ -1,5 +1,6 @@
 """Email-safe progress graphics for the proxy's HTML-capable SendGrid transport."""
 
+import re
 from html import escape
 from string import Template
 
@@ -49,9 +50,23 @@ class EmailMarkdown(MarkdownIt):
         )
 
 
+def _delivery_condition(state, start, end, silent):
+    """Keep a standalone proxy condition outside the paragraph or list it controls."""
+    line = state.src[state.bMarks[start] + state.tShift[start] : state.eMarks[start]].rstrip()
+    if line.count("%}") != 1 or not re.fullmatch(r"{%\s*(?:if|elif|else|endif)\b.*%}", line):
+        return False
+    if not silent:
+        token = state.push("html_block", "", 0)
+        token.content = escape(line, quote=False) + "\n"
+        state.line = start + 1
+    return True
+
+
 def _markdown_body(template, values):
     tracker_url = values["tracker_url"]
     parser = EmailMarkdown("commonmark", {"html": False, "breaks": True}).disable("image")
+
+    parser.block.ruler.before("paragraph", "delivery_condition", _delivery_condition, {"alt": ["paragraph", "list"]})
 
     # Optional help and waiver text carries a leading line break. Give Markdown
     # that break for paragraph/list layout, while keeping the actual values
@@ -65,7 +80,18 @@ def _markdown_body(template, values):
             return "\n" + match[0]
         return match[0]
 
-    tokens = parser.parse(Template.pattern.sub(placeholder_layout, template))
+    lines = []
+    for line in template.splitlines():
+        # When a list item consists entirely of one optional value, its marker
+        # belongs to that value. An absent value should omit the whole item.
+        item = re.fullmatch(r"[ \t]*(?:[-+*]|[0-9]{1,9}[.)])[ \t]+(\S+)[ \t]*", line)
+        placeholder = Template.pattern.fullmatch(item[1]) if item else None
+        if placeholder and (key := placeholder["named"] or placeholder["braced"]) in values:
+            if values[key]:
+                lines.append(line)
+        else:
+            lines.append(Template.pattern.sub(placeholder_layout, line))
+    tokens = parser.parse("\n".join(lines))
     values = {key: value.removeprefix("\n") for key, value in values.items()}
     text_values = {key: escape(value, quote=False).replace("\n", "<br>") for key, value in values.items()}
     tracker_link = (

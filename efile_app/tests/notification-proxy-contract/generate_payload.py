@@ -18,6 +18,7 @@ django.setup()
 
 from django.test import RequestFactory  # noqa: E402
 
+from efile.services.notification_email_html import _markdown_body  # noqa: E402
 from efile.services.submission_notifications import (  # noqa: E402
     PROXY_EMAIL_FIELDS_REQUIRED,
     submission_email_fields,
@@ -69,6 +70,11 @@ def main() -> None:
         "fields": fields,
         # Subjects are passed to the provider verbatim, while bodies are rendered.
         "subject_probe": "Filing update {{ status }}",
+        "markdown_probe": _markdown_body(
+            'Before\n{% if status|lower == "returned" %}\n'
+            "- **Read** the notice.\n- $waiver_line\n{% else %}\n1. Keep your $$5 receipt.\n{% endif %}\nAfter",
+            {"waiver_line": "\nCall the clerk.", "tracker_url": "https://example.test/"},
+        ),
     }
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(fields)} proxy fields to {args.output}")
