@@ -44,12 +44,18 @@ def docket_spellings(number, state):
     compact = re.sub(r"[\s-]+", "", original).upper()
     candidates = [original]
     match = re.fullmatch(r"0*((?:19|20)[0-9]{2})[\s-]*0*([A-Z]{1,4})[\s-]*([0-9]{1,8})", original.upper())
+    if not match:
+        match = re.fullmatch(r"([0-9]{2})[\s-]*([A-Z]{1,4})[\s-]*([0-9]{1,8})", original.upper())
     if state == "illinois" and match:
         year, division, serial = match.groups()
         digits = serial.lstrip("0") or "0"
         candidates.append(compact)
-        for suffix in dict.fromkeys([serial, digits, digits.zfill(6)]):
-            candidates.extend([f"{year}{division}{suffix}", f"{year}-{division}-{suffix}"])
+        # A short year does not identify a century. Search both and let distinct
+        # tracking IDs trigger the ambiguity check rather than guessing a pivot.
+        years = [year, f"19{year}", f"20{year}"] if len(year) == 2 else [year]
+        for candidate_year in years:
+            for suffix in dict.fromkeys([serial, digits, digits.zfill(6)]):
+                candidates.extend([f"{candidate_year}{division}{suffix}", f"{candidate_year}-{division}-{suffix}"])
     return list(dict.fromkeys(candidates))
 
 
@@ -97,16 +103,26 @@ def unique_docket(records, spellings, *, exact=False):
 
 def lookup_docket_records(url, headers, number, state):
     original, *alternates = docket_spellings(number, state)
+    spellings = {displayed_docket_key(value) for value in [original, *alternates]}
+    original_key = displayed_docket_key(original)
+    initial_spellings = {original_key}
+    if state == "illinois" and re.fullmatch(r"[0-9]{2}[\s-]*[A-Z]{1,4}[\s-]*[0-9]{1,8}", original.upper()):
+        initial_spellings.update({f"19{original_key}", f"20{original_key}"})
     records = fetch_docket_records(url, headers, original, timeout=30)
-    exact = unique_docket(records, {displayed_docket_key(original)}, exact=True)
+    # The court may expand the year in its response to the original query.
+    # Accept that response immediately, without making redundant searches.
+    exact = unique_docket(records, initial_spellings, exact=True)
     if exact or not alternates:
-        return exact, False
+        changed = bool(exact) and displayed_docket_key(
+            text(exact[0].get("value", exact[0]).get("caseDocketID")) or original
+        ) != displayed_docket_key(original)
+        return exact, changed
     # Every response matters: two different tracking IDs make a result ambiguous.
-    with ThreadPoolExecutor(max_workers=len(alternates)) as pool:
+    with ThreadPoolExecutor(max_workers=min(8, len(alternates))) as pool:
         fetch_alternate = partial(fetch_docket_records, url, headers, timeout=15)
         for batch in pool.map(fetch_alternate, alternates):
             records.extend(batch)
-    matches = unique_docket(records, {displayed_docket_key(value) for value in [original, *alternates]})
+    matches = unique_docket(records, spellings)
     return matches, bool(matches)
 
 
