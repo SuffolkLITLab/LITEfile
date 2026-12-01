@@ -111,11 +111,16 @@ async function checkAmbiguousSearch(page, scenario) {
 }
 
 async function checkFormatExplanation(page, scenario, evidence) {
-    const help = page.getByText("Why is the number different?");
+    const help = page.getByRole("button", {
+        name: "Why is the number different?",
+        exact: true
+    });
     if (["alternate", "legacy"].includes(scenario.name)) {
         const display = scenario.name === "legacy" ? "98 1234" : "2024-SC-000043";
         assert.ok((await page.locator(".case-summary").innerText()).includes(`You entered ${scenario.number}. The court lists this case as ${display}.`));
-        await help.click();
+        assert.equal(await help.locator(".fa-circle-question").isVisible(), true);
+        await help.focus();
+        await page.keyboard.press("Enter");
         assert.equal(await page.getByText(/Court records and forms can show/).isVisible(), true);
         await page.screenshot({
             path: path.join(evidence, `${scenario.name}-number-help.png`),
