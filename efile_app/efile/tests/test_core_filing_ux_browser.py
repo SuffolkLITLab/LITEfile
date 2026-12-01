@@ -3,7 +3,7 @@
 import json
 import os
 import subprocess
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from django.conf import settings
@@ -22,6 +22,7 @@ def test_existing_case_browser_matrix(live_server, django_user_model, tmp_path):
     scenarios = []
     for name, jurisdiction, number, filing_guess, reject_guess in [
         ("modern", "massachusetts", "1448CV001026", "Complaint", False),
+        ("alternate", "illinois", "2024 SC 43", "Motion", False),
         ("legacy", "massachusetts", "98-1234", "Motion", False),
         ("vermont", "vermont", "24-CV-00123", "Motion", True),
     ]:
@@ -42,8 +43,12 @@ def test_existing_case_browser_matrix(live_server, django_user_model, tmp_path):
                 "jurisdiction": jurisdiction,
                 "number": number,
                 "rejectGuess": reject_guess,
-                "court": "vt:chittenden" if jurisdiction == "vermont" else "336",
-                "courtName": "Chittenden Superior Court" if jurisdiction == "vermont" else "Ayer District Court",
+                "court": {"illinois": "lake", "vermont": "vt:chittenden", "massachusetts": "336"}[jurisdiction],
+                "courtName": {
+                    "illinois": "Lake County Circuit Court",
+                    "vermont": "Chittenden Superior Court",
+                    "massachusetts": "Ayer District Court",
+                }[jurisdiction],
                 "cookie": client.cookies[settings.SESSION_COOKIE_NAME].value,
                 "url": reverse("extraction_review", kwargs={"jurisdiction": jurisdiction}) + f"?draft={draft.pk}",
             }
@@ -63,8 +68,19 @@ def test_existing_case_browser_matrix(live_server, django_user_model, tmp_path):
         draft.existing_case_snapshot = loaded_case_snapshot(draft, confirmed=False)
         draft.save()
 
+    def court_response(url, *, params, **kwargs):
+        number = params["docket_number"]
+        record = {"caseTrackingID": "verified", "caseDocketID": number, "caseTitleText": "Synthetic case"}
+        records = [record] if number in {"1448CV001026", "98-1234", "24-CV-00123", "2024-SC-000043"} else []
+        if number == "2024-SC-000044":
+            records = [record, {**record, "caseTrackingID": "second-case"}]
+        response = Mock(status_code=200)
+        response.json.return_value = records
+        return response
+
     choices = [{"value": "motion", "text": "Motion"}, {"value": "answer", "text": "Answer"}]
     with (
+        patch("efile.api.suffolk_api_views.requests") as court_api,
         patch("efile.views.extraction_review.cached_account_profile", return_value={}),
         patch("efile.services.people.get_party_types", return_value=[]),
         patch(
@@ -79,6 +95,7 @@ def test_existing_case_browser_matrix(live_server, django_user_model, tmp_path):
         patch("efile.views.case_filing_types.permitted_filing_types", return_value=choices),
         patch("efile.views.organize_documents.permitted_filing_types", return_value=choices),
     ):
+        court_api.get.side_effect = court_response
         result = subprocess.run(
             ["node", "tests/core-filing-ux-browser.js", str(config)],
             cwd=settings.BASE_DIR,
