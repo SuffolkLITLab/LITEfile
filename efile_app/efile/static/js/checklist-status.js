@@ -21,7 +21,7 @@
             attachPrompt.hidden = radio.value !== "have";
             if (attachPrompt.hidden) {
                 const file = attachPrompt.querySelector('input[type="file"]');
-                if (file?.files.length) {
+                if (file) {
                     file.value = "";
                     file.dispatchEvent(new Event("change"));
                 }

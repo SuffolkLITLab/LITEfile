@@ -109,7 +109,9 @@
                                                        name="document"
                                                        data-max-file-bytes="{{ max_file_size_bytes }}"
                                                        accept=".pdf,.doc,.docx"
+                                                       aria-describedby="file-error-{{ item.id }}"
                                                        form="attach-form-{{ item.id }}" />
+                                                <span class="text-danger" id="file-error-{{ item.id }}" role="alert"></span>
                                             </label>
                                             {% if documents %}
                                                 <label class="form-field">
