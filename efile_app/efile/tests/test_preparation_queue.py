@@ -192,15 +192,19 @@ def test_in_flight_work_cannot_resurrect_cancelled_or_frozen_upload(draft, stora
     assert storage[0].upload_file.call_count == 1  # Only original acceptance.
 
 
-def test_replacement_keeps_old_document_until_success(draft, storage):
+@pytest.mark.parametrize("old_status", ["processing", "complete"])
+def test_replacement_keeps_old_document_until_success(draft, storage, old_status):
+    from efile.models import DocumentExtraction
+
     original = pdf_bytes("Old filing")
     upload_files(draft, files(original), "illinois")
     document = draft.documents.get()
     document.filing_type_code = "synthetic-code"
     document.save()
     old_key = document.s3_key
+    DocumentExtraction.objects.create(document=document, status=old_status)
     replacement = pdf_bytes("Replacement filing")
-    job = enqueue(draft, files(replacement), replacement_id=document.pk)
+    job = enqueue(draft, files(replacement), replacement_id=document.pk, defer_extraction=True)
     document.refresh_from_db()
     assert document.s3_key == old_key
     with pytest.raises(ValueError):
@@ -210,6 +214,7 @@ def test_replacement_keeps_old_document_until_success(draft, storage):
     document.refresh_from_db()
     assert draft.documents.count() == 1
     assert storage[1][document.s3_key] == replacement
+    assert not DocumentExtraction.objects.filter(document=document).exists()
     assert document.filing_type_code == "synthetic-code"
     assert document.preparation_reviewed_at is None
 

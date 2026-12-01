@@ -18,7 +18,7 @@ description: Add your finished forms to your filing.
 2. Pick your files. You can pick more than one.
 3. The upload starts when you pick a file. If you pick several files for your first upload, choose your main document first.
 4. Keep the page open while your files upload and LITEfile prepares the PDFs.
-5. Choose whether to use AI, then choose **Confirm information** to start checking your main document.
+5. Choose whether to use AI, then choose **Check my document** to start checking your main document.
 6. When the check finishes, choose **Confirm information** to review the answers.
 
 <img src="/img/user-guide/upload-ready.png" alt="Upload your documents page. One file, small-claims-complaint.pdf, is listed as Ready. A Confirm information button is at the bottom." className="doc-screenshot" width="700" loading="lazy" />
@@ -46,7 +46,7 @@ details.
 
 ## Court rules
 
-Open **Information about private identity information in documents** to read the court's
+Open **Private information and court rules for documents** to read the court's
 notes. They include the total size most courts in your state accept for one
 filing. Your court's limit may be different. You will see the court's rules
 again before you submit.

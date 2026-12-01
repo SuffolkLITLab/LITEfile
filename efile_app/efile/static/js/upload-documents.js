@@ -1,8 +1,4 @@
 (function() {
-    function mergeFiles(existingFiles, incomingFiles) {
-        return [...existingFiles, ...incomingFiles];
-    }
-
     function extractionPollDelay(attempt, waitSeconds, random = Math.random) {
         // Start promptly, then spread long waits across a bounded interval.
         // Never schedule past the server's manual-entry deadline.
@@ -12,7 +8,6 @@
 
     if (typeof module !== "undefined" && module.exports) {
         module.exports = {
-            mergeFiles,
             extractionPollDelay
         };
     }
@@ -198,8 +193,11 @@
         uploadButton.disabled = uploading || uploadBlocked || selectedFiles.size === 0;
     }
 
+    let savingChoice = false;
+    let failedChoiceAction = "";
+
     function canContinue() {
-        return !uploading && (analysisReady || waitOver);
+        return !savingChoice && !failedChoiceAction && !uploading && (analysisReady || waitOver);
     }
 
     function showAnalysisStatus(title, detail) {
@@ -222,6 +220,11 @@
     function updateContinue() {
         const disabled = !canContinue();
         continueButton.classList.toggle("disabled", disabled);
+        if (continueButton.tagName === "BUTTON") {
+            continueButton.disabled = disabled;
+            refreshProcessingActions();
+            return;
+        }
         if (disabled) {
             continueButton.setAttribute("aria-disabled", "true");
             continueButton.setAttribute("tabindex", "-1");
@@ -283,6 +286,14 @@
     }
 
     async function saveAiPreference(action = "ai_preference") {
+        if (savingChoice) return;
+        savingChoice = true;
+        failedChoiceAction = "";
+        aiOptOut.disabled = true;
+        if (aiRememberChoice) aiRememberChoice.disabled = true;
+        updateContinue();
+        const error = document.getElementById("ai-choice-error");
+        error.hidden = true;
         const body = new FormData();
         body.append("action", action);
         addAiChoice(body);
@@ -292,17 +303,29 @@
                 aiOptOut.dataset.preferenceUrl || window.location.href,
                 "We could not save your AI choice. Try again.", {
                     method: "POST",
+                    keepalive: true,
                     body
                 }
             );
             // The document on file was already read the other way, so the page
             // is showing answers that no longer apply. Reload into the fresh
             // analysis instead of leaving them there.
-            if (result.reanalyzing || action === "confirm_analysis") window.location.reload();
-        } catch (error) {
-            showError(error.message);
+            if (result.reanalyzing || action === "confirm_analysis") {
+                window.location.reload();
+                return;
+            }
+        } catch (failure) {
+            failedChoiceAction = action;
+            document.getElementById("ai-choice-error-text").textContent = failure.message;
+            error.hidden = false;
         }
+        savingChoice = false;
+        aiOptOut.disabled = false;
+        if (aiRememberChoice) aiRememberChoice.disabled = false;
+        updateContinue();
     }
+
+    document.getElementById("retry-ai-choice")?.addEventListener("click", () => saveAiPreference(failedChoiceAction));
 
     if (aiOptOut) {
         aiOptOut.addEventListener("change", () => {
@@ -317,7 +340,7 @@
             });
             aiChoiceTouched = true;
             if (aiRemember) aiRemember.open = true;
-            if (form.dataset.awaitingConfirmation !== "true") saveAiPreference();
+            saveAiPreference();
         });
     }
 
@@ -331,7 +354,7 @@
 
     if (aiRememberChoice) aiRememberChoice.addEventListener("change", () => {
         aiChoiceTouched = true;
-        if (form.dataset.awaitingConfirmation !== "true") saveAiPreference();
+        saveAiPreference();
     });
 
     function syncFiles() {
@@ -409,7 +432,8 @@
     function addFiles(files) {
         // Each selection is a separate filing document, even if it refers to
         // the same PDF. Removal uses its selection ID, never its filename.
-        const merged = mergeFiles(selectedFiles.values(), files);
+        if (uploading || uploadBlocked || !files.length) return;
+        const merged = Array.from(files);
         const limits = window.UploadLimits;
         const problem = limits?.uploadProblem(merged, limits.limitsFrom(input));
         if (problem) {
@@ -516,7 +540,6 @@
         stateDetail.textContent = "Keep this page open while we make your PDFs.";
 
         const body = new FormData(form);
-        addAiChoice(body);
         try {
             const result = await documentRequests.json(window.location.href, uploadUnknown, {
                 method: "POST",
