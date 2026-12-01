@@ -56,7 +56,6 @@ async function main() {
         await page.goto(config.baseUrl + config.uploadUrl);
         await page.locator("#documents-input").setInputFiles([...config.files].reverse());
         await screenshot("01-upload-selection.png");
-        await page.locator("#upload-button").click();
         const mainDialog = page.getByRole("dialog", {
             name: "Which is the main document?"
         });
@@ -65,8 +64,8 @@ async function main() {
         await screenshot("01-main-document-desktop.png");
         await page.keyboard.press("Escape");
         assert.equal(await mainDialog.isVisible(), false);
-        assert.equal(await page.locator(".pending-file-row").count(), 2);
-        await page.locator("#upload-button").click();
+        assert.equal(await page.locator(".pending-file-row").count(), 0);
+        await page.locator("#documents-input").setInputFiles([...config.files].reverse());
         await page.setViewportSize({
             width: 390,
             height: 844
@@ -109,20 +108,11 @@ async function main() {
         releaseUpload();
         await uploaded;
         await page.unroute(/upload-documents\/(\?|$)/);
-        // One window follows the upload until the documents are ready (#433).
-        const progress = page.locator("#processing-dialog");
-        await progress.waitFor();
-        await screenshot("01-processing-dialog.png");
-        await page.locator('#processing-dialog[data-phase="ready"]').waitFor({
-            timeout: 120000
-        });
         await page.waitForFunction(() => document.querySelectorAll(".document-row").length === 2);
-        const progressAccessibility = await new AxeBuilder({
-            page
-        }).include("#processing-dialog").analyze();
-        assert.deepEqual(progressAccessibility.violations.map(item => item.id), []);
-        await screenshot("01-processing-ready.png");
-        await page.locator("#processing-continue").click();
+        assert.equal(await page.locator("#processing-dialog").isVisible(), false);
+        assert.equal(await page.locator("#ai-opt-out").isChecked(), true);
+        await screenshot("01-confirm-analysis.png");
+        await require("./test-utils").continueFromUpload(page);
         await page.waitForURL(/extraction-review/);
         const previews = page.locator("[data-pdf-preview]");
         assert.equal(await previews.count(), 2);
@@ -203,7 +193,6 @@ async function main() {
             mimeType: "application/pdf",
             buffer: Buffer.from("not a PDF")
         });
-        await page.locator("#upload-button").click();
         if (config.asyncPreparation) {
             await page.locator('#preparation-state[data-status="failed"]').waitFor();
             assert.match(await page.locator("#preparation-detail").innerText(), /could not be read/);
