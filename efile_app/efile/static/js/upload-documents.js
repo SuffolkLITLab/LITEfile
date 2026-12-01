@@ -286,7 +286,7 @@
     }
 
     async function saveAiPreference(action = "ai_preference") {
-        if (savingChoice) return;
+        if (savingChoice || !aiOptOut) return;
         savingChoice = true;
         failedChoiceAction = "";
         aiOptOut.disabled = true;
@@ -439,7 +439,7 @@
         if (problem) {
             // Keep the earlier selection; nothing from this one is sent.
             syncFiles();
-            showError(`${problem} No new files were added.`);
+            showError(problem);
             return;
         }
         errorBox.hidden = true;
@@ -556,13 +556,13 @@
             setProcessingPhase(nextPhase, {
                 reading: result.extraction_pending
             });
-            stateTitle.textContent = pending ? "Processing your documents…" : "Your documents are ready";
+            stateTitle.textContent = pending ? "Processing your documents…" : "Your files are uploaded";
             let pendingDetail = "Please wait while we read your document to suggest answers. You can continue when it is ready.";
             if (result.preparation_pending) pendingDetail = "Your files are uploaded. Please wait while we prepare the PDFs.";
             else if (aiIsOff()) pendingDetail = "AI is off. We are looking for form and case numbers.";
             stateDetail.textContent = pending ?
                 pendingDetail :
-                "Review what we found before you continue.";
+                "";
             const replacement = form.querySelector('[name="replace_document_id"]');
             if (replacement) replacement.value = "";
             window.setTimeout(() => window.location.reload(), 300);
