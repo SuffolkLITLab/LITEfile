@@ -369,10 +369,10 @@ def test_original_court_query_accepts_display_spacing_before_trying_alternatives
     assert get.call_args.kwargs["timeout"] == 30
 
 
-def test_parallel_docket_search_waits_for_all_matches_and_deduplicates(signed_in):
+@pytest.mark.parametrize("entered", ["2024 SC 43", "2024\u00a0SC\t43"])
+def test_parallel_docket_search_waits_for_all_matches_and_deduplicates(signed_in, entered):
     from efile.api.suffolk_api_views import docket_spellings
 
-    entered = "2024 SC 43"
     alternatives = docket_spellings(entered, "illinois")[1:]
     barrier = Barrier(len(alternatives), timeout=3)
 

@@ -43,7 +43,7 @@ def docket_spellings(number, state):
     original = number.strip()
     compact = re.sub(r"[\s-]+", "", original).upper()
     candidates = [original]
-    match = re.fullmatch(r"0*((?:19|20)[0-9]{2})[ -]*0*([A-Z]{1,4})[ -]*([0-9]{1,8})", original.upper())
+    match = re.fullmatch(r"0*((?:19|20)[0-9]{2})[\s-]*0*([A-Z]{1,4})[\s-]*([0-9]{1,8})", original.upper())
     if state == "illinois" and match:
         year, division, serial = match.groups()
         digits = serial.lstrip("0") or "0"
@@ -74,7 +74,7 @@ def fetch_docket_records(url, headers, spelling, *, timeout):
 
 def displayed_docket_key(number):
     """Compare the court's returned spelling without changing letters or digits."""
-    return re.sub(r"[ -]+", "", number).upper()
+    return re.sub(r"[\s-]+", "", number).upper()
 
 
 def unique_docket(records, spellings, *, exact=False):
@@ -103,7 +103,7 @@ def lookup_docket_records(url, headers, number, state):
         return exact, False
     # Every response matters: two different tracking IDs make a result ambiguous.
     with ThreadPoolExecutor(max_workers=len(alternates)) as pool:
-        fetch_alternate = partial(fetch_docket_records, url, headers, timeout=5)
+        fetch_alternate = partial(fetch_docket_records, url, headers, timeout=15)
         for batch in pool.map(fetch_alternate, alternates):
             records.extend(batch)
     matches = unique_docket(records, {displayed_docket_key(value) for value in [original, *alternates]})
@@ -248,7 +248,7 @@ def lookup_case(request):
         return set_access_control_headers(response)
 
     except DocketLookupError as error:
-        return JsonResponse({"success": False, "error": str(error)})
+        return set_access_control_headers(JsonResponse({"success": False, "error": str(error)}))
     except (ValueError, UnicodeDecodeError):
         # This only applies to POST requests
         response = JsonResponse({"success": False, "error": "Invalid jurisdiction, court, or request data"}, status=400)
