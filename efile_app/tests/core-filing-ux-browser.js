@@ -110,13 +110,17 @@ async function checkAmbiguousSearch(page, scenario) {
     }
 }
 
-async function checkFormatExplanation(page, scenario) {
+async function checkFormatExplanation(page, scenario, evidence) {
     const help = page.getByText("Why is the number different?");
     if (["alternate", "legacy"].includes(scenario.name)) {
         const display = scenario.name === "legacy" ? "98 1234" : "2024-SC-000043";
         assert.ok((await page.locator(".case-summary").innerText()).includes(`You entered ${scenario.number}. The court lists this case as ${display}.`));
         await help.click();
         assert.equal(await page.getByText(/Court records and forms can show/).isVisible(), true);
+        await page.screenshot({
+            path: path.join(evidence, `${scenario.name}-number-help.png`),
+            fullPage: true
+        });
         await page.keyboard.press("Escape");
         assert.equal(await page.locator("#case-number-help").isVisible(), false);
     } else {
@@ -218,7 +222,7 @@ async function main() {
                 await page.waitForURL(/case-confirmation/);
                 assert.match(await page.locator(".case-summary").innerText(), /Synthetic case/);
                 assert.equal(await page.locator(".case-summary input").count(), 0);
-                await checkFormatExplanation(page, scenario);
+                await checkFormatExplanation(page, scenario, config.evidence);
                 await page.getByRole("button", {
                     name: "Yes, this is my case"
                 }).click();
