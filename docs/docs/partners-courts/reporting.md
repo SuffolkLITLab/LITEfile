@@ -23,6 +23,8 @@ remains the technical reference.
 | `transmitted` | Once per draft with confirmed delivery to the filing service | Delivery is not court acceptance |
 | `submission_error` | Confirmed pre-call failure/API rejection per operation | Ambiguous outcomes are excluded; absence does not establish success |
 | `document_uploaded` | Once per document row, with preparation/form-field dimensions | Replacements/documents are not unique legal forms |
+| `ai_field_reviewed` | Once per AI extraction fingerprint and field successfully confirmed | Only suggestions offered by the confirmation screen are compared |
+| `ai_field_changed` | Once per reviewed AI extraction fingerprint and field observed changed | Edits can be preferences or context changes, not necessarily AI errors |
 | `ai_opted_out` | Once per draft observed with AI off, including a remembered preference | Contributors count local accounts; changing back does not erase an observation |
 | `document_filing_transmitted` | Once per transmitted document, using its own filing code and lead/supporting role | Separate from filing-ID outcomes; no document names are collected |
 | `documents_transmitted` | Document rows in confirmed transmissions | Not a count of distinct form types |
@@ -43,7 +45,7 @@ Only submitted LITEfile drafts contribute observed court outcomes.
 
 Detailed monthly reports give independent breakdowns for configured case type,
 court case category/type codes, payment account type code, filer party role code,
-AI preference, document role, filing code, court, filer side, attorney representation, filing for self/someone
+AI preference, AI suggestion field, latest AI confirmation changes, document role, filing code, court, filer side, attorney representation, filing for self/someone
 else, waiver use, interview source, workflow step, categorized return reason,
 five-digit filer ZIP, preparation outcome, original PDF form fields and
 first/2–5/6+ transmission frequency. They do not combine ZIP and case details
@@ -67,6 +69,25 @@ are **not** the standardized reasons selected by clerks. The current proxy
 filing-detail schema does not expose that separate reason; collecting it requires
 an upstream structured field or callback integration. Missing reasons must not be
 inferred from the filing status or reported as standardized codes.
+
+## AI review signals
+
+AI review metrics compare selected court/category/type/filing codes, filing phase,
+party names/sides, and an unconfirmed existing-case number against the submitted
+confirmation choices. Existing-case court lookup results are not counted as user
+edits; keeping or explicitly rejecting an AI filing-type proposal is counted. Blank or unresolved
+suggestions and non-AI analysis are excluded. Repeated confirmation counts each
+source/field once; a replacement or new extraction starts a new observation.
+
+The latest confirmation's `changed`/`unchanged` state is available on transmission,
+court acceptance, return, and inferred rejection-category events. A replaced or
+unreviewed source has no inherited review result. A confirmed extraction with no
+comparable suggestions is `unknown`, rather than `unreviewed`. This records what happened at
+confirmation, not every later edit. `unchanged` does not establish correctness;
+`changed` or a returned filing does not establish AI fault. Reporting is marginal:
+it does not join an individual user's edits to their clerk's comments.
+Only field labels and booleans enter the operational review summary; names,
+case numbers, and before/after values never enter analytics.
 
 ## Coverage, privacy and suppression
 

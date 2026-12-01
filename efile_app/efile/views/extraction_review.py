@@ -13,6 +13,7 @@ from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import DocumentExtraction, FilingDocument, FilingDraft
 from efile.party_sides import PARTY_SIDE_HELP, PARTY_SIDE_LABELS, PartySide
 from efile.services.account_profile import cached_account_profile
+from efile.services.ai_review_analytics import record_ai_review
 from efile.services.case_filing_types import case_fingerprint
 from efile.services.current_drafts import ensure_current_draft
 from efile.services.document_checklists import resolve_filer_roles
@@ -373,6 +374,7 @@ def _extraction_review(request, jurisdiction):
             draft.extraction_review_fingerprint = extraction_review_fingerprint(draft)
             draft.supplemental_fields.pop("_suggestion_source_changed", None)
             draft.save(update_fields=["extraction_review_fingerprint", "supplemental_fields", "updated_at"])
+            record_ai_review(draft)
             # A different kind of filing is not an edit Review can take back
             # as-is: an existing case has to be found in the court's records,
             # and a switched path clears the documents' filing types. The
