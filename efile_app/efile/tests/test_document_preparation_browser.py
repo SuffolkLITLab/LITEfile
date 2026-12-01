@@ -19,7 +19,7 @@ from django.db import close_old_connections, connections
 from django.urls import reverse
 from pypdf import PdfReader
 
-from efile.models import FilingDraft, FilingParty
+from efile.models import DocumentExtraction, FilingDraft, FilingParty
 from efile.tests.pdf_helpers import docx_bytes, pdf_bytes
 from efile.tests.test_document_extractions import authorize
 
@@ -134,7 +134,11 @@ def test_real_conversion_and_browser_previews(
         patch("efile.services.document_uploads.S3UploadHandler", return_value=handler),
         patch("efile.views.document_previews.S3UploadHandler", return_value=handler),
         patch("efile.views.extraction_review.S3UploadHandler", return_value=handler),
-        patch("efile.services.document_uploads.queue_document_extraction") as extract,
+        patch("efile.services.document_uploads.queue_document_extraction") as premature_read,
+        patch(
+            "efile.views.upload_documents.queue_document_extraction",
+            side_effect=lambda document: DocumentExtraction.objects.create(document=document, status="complete"),
+        ) as extract,
         patch("efile.services.people.get_party_types", return_value=[]),
         patch("efile.views.payment.estimate_fees", return_value={}),
     ):
@@ -160,6 +164,7 @@ def test_real_conversion_and_browser_previews(
     assert draft.documents.count() == 2
     lead = draft.documents.get(role="lead")
     assert lead.original_filename == "multiline.pdf"
+    premature_read.assert_not_called()
     assert extract.call_args.args[0].pk == lead.pk
     for doc in draft.documents.all():
         assert doc.original_s3_key
