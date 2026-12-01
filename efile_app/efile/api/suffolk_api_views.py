@@ -57,8 +57,10 @@ class DocketLookupError(Exception):
     pass
 
 
-def fetch_docket_records(url, headers, spelling):
-    response = requests.get(url, params={"docket_number": spelling}, headers=headers, timeout=5, allow_redirects=False)
+def fetch_docket_records(url, headers, spelling, *, timeout):
+    response = requests.get(
+        url, params={"docket_number": spelling}, headers=headers, timeout=timeout, allow_redirects=False
+    )
     if response.status_code == 404:
         return []
     response.raise_for_status()
@@ -70,12 +72,17 @@ def fetch_docket_records(url, headers, spelling):
     return records
 
 
+def displayed_docket_key(number):
+    """Compare the court's returned spelling without changing letters or digits."""
+    return re.sub(r"[ -]+", "", number).upper()
+
+
 def unique_docket(records, spellings, *, exact=False):
     matches = {}
     for record in records:
         case = record.get("value", record)
         docket = text(case.get("caseDocketID")).strip()
-        if docket.upper() not in spellings and not (exact and not docket and len(records) == 1):
+        if displayed_docket_key(docket) not in spellings and not (exact and not docket and len(records) == 1):
             continue
         tracking_id = text(case.get("caseTrackingID"))
         if not tracking_id:
@@ -90,16 +97,16 @@ def unique_docket(records, spellings, *, exact=False):
 
 def lookup_docket_records(url, headers, number, state):
     original, *alternates = docket_spellings(number, state)
-    fetch = partial(fetch_docket_records, url, headers)
-    records = fetch(original)
-    exact = unique_docket(records, {original.upper()}, exact=True)
+    records = fetch_docket_records(url, headers, original, timeout=30)
+    exact = unique_docket(records, {displayed_docket_key(original)}, exact=True)
     if exact or not alternates:
         return exact, False
     # Every response matters: two different tracking IDs make a result ambiguous.
     with ThreadPoolExecutor(max_workers=len(alternates)) as pool:
-        for batch in pool.map(fetch, alternates):
+        fetch_alternate = partial(fetch_docket_records, url, headers, timeout=5)
+        for batch in pool.map(fetch_alternate, alternates):
             records.extend(batch)
-    matches = unique_docket(records, {value.upper() for value in [original, *alternates]})
+    matches = unique_docket(records, {displayed_docket_key(value) for value in [original, *alternates]})
     return matches, bool(matches)
 
 

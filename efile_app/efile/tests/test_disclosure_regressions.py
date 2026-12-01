@@ -355,6 +355,20 @@ def test_case_lookup_retries_illinois_docket_spacing_and_zero_padding(signed_in,
     assert response.json()["caseInfo"]["caseDocketID"] == "2024-SC-000043"
 
 
+def test_original_court_query_accepts_display_spacing_before_trying_alternatives():
+    from efile.api.suffolk_api_views import lookup_docket_records
+
+    record = {"caseTrackingID": "ma-case", "caseDocketID": "1448CV001026"}
+    response = Mock(status_code=200)
+    response.json.return_value = [record]
+    with patch("efile.api.suffolk_api_views.requests.get", return_value=response) as get:
+        matches, alternate = lookup_docket_records("https://court.invalid", {}, "1448 CV 001026", "massachusetts")
+    assert matches == [record]
+    assert not alternate
+    get.assert_called_once()
+    assert get.call_args.kwargs["timeout"] == 30
+
+
 def test_parallel_docket_search_waits_for_all_matches_and_deduplicates(signed_in):
     from efile.api.suffolk_api_views import docket_spellings
 
