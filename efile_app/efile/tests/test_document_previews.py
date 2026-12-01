@@ -331,7 +331,7 @@ def test_change_files_keeps_where_the_filer_came_from(client, preview_draft):
     # Back returns directly; the forward action first confirms how to read the document.
     target = 'href="/jurisdiction/vermont/extraction-review/?return_to=review"'
     assert target in upload
-    assert "Confirm information" in upload
+    assert 'id="continue-to-analysis">Confirm information</button>' in upload
     assert f'data-preference-url="/jurisdiction/vermont/upload-documents/?draft={preview_draft.pk}"' in upload
     client.post(url("upload_documents", preview_draft), {"action": "confirm_analysis", "ai_opt_out": "yes"})
     job = preview_draft.documents.get(role="lead").extraction

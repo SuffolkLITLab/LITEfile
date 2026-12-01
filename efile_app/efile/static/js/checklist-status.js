@@ -19,7 +19,15 @@
             if (dueField) dueField.hidden = radio.value !== "later";
             if (!attachPrompt) return;
             attachPrompt.hidden = radio.value !== "have";
-            if (radio.value === "have") attachPrompt.querySelector("input, select, button")?.focus();
+            if (attachPrompt.hidden) {
+                const file = attachPrompt.querySelector('input[type="file"]');
+                if (file?.files.length) {
+                    file.value = "";
+                    file.dispatchEvent(new Event("change"));
+                }
+            } else {
+                attachPrompt.querySelector("input, select, button")?.focus();
+            }
         });
     });
 })();
