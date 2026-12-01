@@ -349,6 +349,7 @@
             if (aiRemember) aiRemember.open = true;
             saveAiPreference();
         });
+        aiOptOut.disabled = false;
     }
 
     // Closing "Replace a document" goes back to adding: a Replace choice the
@@ -359,10 +360,13 @@
         if (!replaceDisclosure.open) replaceDocument.value = "";
     });
 
-    if (aiRememberChoice) aiRememberChoice.addEventListener("change", () => {
-        aiChoiceTouched = true;
-        saveAiPreference();
-    });
+    if (aiRememberChoice) {
+        aiRememberChoice.addEventListener("change", () => {
+            aiChoiceTouched = true;
+            saveAiPreference();
+        });
+        aiRememberChoice.disabled = false;
+    }
 
     function syncFiles() {
         const transfer = new DataTransfer();
