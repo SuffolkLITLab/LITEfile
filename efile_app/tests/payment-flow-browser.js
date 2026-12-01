@@ -394,6 +394,9 @@ async function main() {
         name: "Back",
         exact: true
     });
+    await page.locator("details").filter({
+        has: page.locator('a[href*="your-information"][href*="edit=1"]')
+    }).locator("summary").click();
     await page.getByRole("link", {
         name: "Edit your contact information"
     }).click();
