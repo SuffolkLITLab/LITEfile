@@ -140,14 +140,14 @@ def upload_documents(request, jurisdiction):
                 lead = FilingDocument.objects.filter(draft=draft, role=FilingDocument.Role.LEAD).first()
                 selected_id = request.POST.get("main_document_id") if action == "confirm_analysis" else None
                 switched = False
-                if selected_id and lead is None:
+                if action == "confirm_analysis" and (not lead or unfinished_preparation(draft)):
                     return JsonResponse(
                         {"success": False, "error": "Reload the page to see your documents."}, status=409
                     )
                 if selected_id and lead and selected_id != str(lead.pk):
                     documents = list(draft.documents.select_for_update().order_by("role", "sort_order", "pk"))
                     selected = next((doc for doc in documents if str(doc.pk) == selected_id), None)
-                    if selected is None or unfinished_preparation(draft):
+                    if selected is None:
                         return JsonResponse(
                             {"success": False, "error": "Reload the page to see your documents."}, status=409
                         )
@@ -165,7 +165,8 @@ def upload_documents(request, jurisdiction):
                         supporting.filter(pk=doc.pk).update(sort_order=index)
                     DocumentExtraction.objects.filter(document=lead).delete()
                     draft.extracted_guesses = {}
-                    draft.supplemental_fields = {**draft.supplemental_fields, "_suggestion_source_changed": True}
+                    if draft.extraction_review_fingerprint:
+                        draft.supplemental_fields = {**draft.supplemental_fields, "_suggestion_source_changed": True}
                     draft.save(update_fields=["extracted_guesses", "supplemental_fields", "updated_at"])
                     lead = selected
                     switched = True

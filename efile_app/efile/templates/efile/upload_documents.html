@@ -130,7 +130,7 @@
                         <button class="btn btn-link text-danger remove-document"
                                 type="button"
                                 data-document-id="{{ document.id }}"
-                                aria-label='{% translate "Remove document" %}'>
+                                aria-label='{% blocktranslate with name=document.name|default:document.original_filename %}Remove {{ name }}{% endblocktranslate %}'>
                             <i class="fa-solid fa-trash" aria-hidden="true"></i>
                             <span>{% translate "Remove" %}</span>
                         </button>
@@ -226,13 +226,17 @@
             aria-describedby="main-document-help">
         <form id="main-document-choice-form" method="dialog">
             <h2 id="main-document-title">{% translate "Which is the main document?" %}</h2>
-            <p id="main-document-help">{% translate "Choose the document that tells the court what you are asking for, such as a complaint, petition, motion, or answer. We will read this document first to suggest case information." %}</p>
+            <p id="main-document-help">{% translate "Choose the document that tells the court what you are asking for, such as a complaint, petition, motion, or answer. We use it to suggest case information." %}</p>
             <fieldset>
                 <legend class="visually-hidden">{% translate "Choose your main document" %}</legend>
                 <div id="main-document-choices" class="compact-choice-list">
                     {% for document in documents %}
                         <label>
-                            <input type="radio" name="main_file" required value="{{ document.pk }}" />
+                            <input type="radio"
+                                   name="main_file"
+                                   required
+                                   value="{{ document.pk }}"
+                                   {% if not awaiting_confirmation and document.role == "lead" %}checked{% endif %} />
                             <span>{{ forloop.counter }}. {{ document.name|default:document.original_filename }}</span>
                         </label>
                     {% endfor %}

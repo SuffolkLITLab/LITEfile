@@ -121,6 +121,12 @@ async function main() {
         await page.waitForFunction(() => document.querySelectorAll(".document-row").length === 2);
         assert.equal(await page.locator("#processing-dialog").isVisible(), false);
         assert.equal(await page.locator("#ai-opt-out").isChecked(), false);
+        const help = page.getByRole("button", {
+            name: "How we use AI"
+        });
+        await help.click();
+        await page.getByRole("tooltip").waitFor();
+        await page.keyboard.press("Escape");
         const choice = page.locator("#ai-opt-out");
         for (const checked of [true, false, true]) {
             await Promise.all([
@@ -130,6 +136,7 @@ async function main() {
             await page.waitForFunction(() => !document.getElementById("continue-to-analysis").disabled);
             await page.reload();
             assert.equal(await choice.isChecked(), checked);
+            assert.equal(await help.isVisible(), !checked);
             assert.equal(await page.getByRole("button", {
                 name: "Confirm information"
             }).isVisible(), true);

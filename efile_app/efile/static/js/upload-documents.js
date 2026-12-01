@@ -535,8 +535,6 @@
             stateDetail.textContent = pending ?
                 pendingDetail :
                 "";
-            const replacement = form.querySelector('[name="replace_document_id"]');
-            if (replacement) replacement.value = "";
             window.setTimeout(() => window.location.reload(), 300);
         } catch (error) {
             const message = await handleUploadError(error, body);
@@ -583,7 +581,7 @@
 
     function openConfirmedDraftIfReady() {
         const current = new URL(window.location.href);
-        if (!current.searchParams.has("continue_after_check") || !analysisReady || savingChoice || uploading ||
+        if (!current.searchParams.has("continue_after_check") || !(analysisReady || waitOver) || savingChoice || uploading ||
             !continueButton.dataset.continueUrl) return false;
         const next = new URL(continueButton.dataset.continueUrl, current);
         next.searchParams.set("draft", current.searchParams.get("draft"));
@@ -592,7 +590,10 @@
     }
 
     function showPendingAnalysis(result) {
-        if (result.wait_seconds === 0) endWait();
+        if (result.wait_seconds === 0) {
+            endWait();
+            openConfirmedDraftIfReady();
+        }
         const detail = result.delay_message || (waitOver ? manualEntryMessage : initialAnalysisDetail);
         if (detail !== analysisDetail) showAnalysisStatus(analysisTitle, detail);
     }
@@ -611,11 +612,7 @@
         );
         updateContinue();
         if (!uploading && processingPhase() === "reading") setProcessingPhase("ready");
-        const analyzingPill = document.querySelector(".status-pill--analyzing");
-        if (analyzingPill) {
-            analyzingPill.classList.replace("status-pill--analyzing", "status-pill--ready");
-            analyzingPill.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Ready';
-        }
+        document.querySelector(".status-pill--analyzing")?.remove();
     }
 
     async function pollExtraction() {
