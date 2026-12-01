@@ -98,6 +98,41 @@ async function checkCourtLookup(browser, config) {
     console.log("court lookup passed");
 }
 
+async function checkAmbiguousSearch(page, scenario) {
+    if (scenario.name === "alternate") {
+        const input = page.locator("#case-number");
+        await input.fill("2024 SC 44");
+        await page.locator("#find-case-button").click();
+        await page.locator("#lookup-error").filter({
+            hasText: "several possible cases"
+        }).waitFor();
+        await input.fill(scenario.number);
+    }
+}
+
+async function checkFormatExplanation(page, scenario, evidence) {
+    const help = page.getByRole("button", {
+        name: "Why is the number different?",
+        exact: true
+    });
+    if (["alternate", "legacy"].includes(scenario.name)) {
+        const display = scenario.name === "legacy" ? "98 1234" : "2024-SC-000043";
+        assert.ok((await page.locator(".case-summary").innerText()).includes(`You entered ${scenario.number}. The court lists this case as ${display}.`));
+        assert.equal(await help.locator(".fa-circle-question").isVisible(), true);
+        await help.focus();
+        await page.keyboard.press("Enter");
+        assert.equal(await page.getByText(/Court records and forms can show/).isVisible(), true);
+        await page.screenshot({
+            path: path.join(evidence, `${scenario.name}-number-help.png`),
+            fullPage: true
+        });
+        await page.keyboard.press("Escape");
+        assert.equal(await page.locator("#case-number-help").isVisible(), false);
+    } else {
+        assert.equal(await help.count(), 0);
+    }
+}
+
 async function main() {
     const config = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
     const browser = await chromium.launch();
@@ -146,20 +181,6 @@ async function main() {
                     }
                 });
             });
-            await page.route("**/api/suffolk/lookup-case/**", route => route.fulfill({
-                json: {
-                    success: true,
-                    caseInfo: {
-                        caseTrackingID: "verified",
-                        caseDocketID: scenario.number,
-                        caseTitle: "Synthetic case",
-                        caseCategoryCode: "civil",
-                        caseCategoryName: "Civil",
-                        caseTypeCode: "contract",
-                        caseTypeName: "Contract"
-                    }
-                }
-            }));
             await page.route("**/api/get-filing-components/**", route => route.fulfill({
                 json: {
                     success: true,
@@ -199,12 +220,14 @@ async function main() {
                     }).click();
                 }
                 await page.locator("#court").selectOption(scenario.court);
+                await checkAmbiguousSearch(page, scenario);
                 await page.getByRole("button", {
                     name: "Find my case"
                 }).click();
                 await page.waitForURL(/case-confirmation/);
                 assert.match(await page.locator(".case-summary").innerText(), /Synthetic case/);
                 assert.equal(await page.locator(".case-summary input").count(), 0);
+                await checkFormatExplanation(page, scenario, config.evidence);
                 await page.getByRole("button", {
                     name: "Yes, this is my case"
                 }).click();

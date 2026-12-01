@@ -39,7 +39,7 @@ decides if you get it.
 **File-stamped copy** — The court's copy of your paper, marked with the date
 the court received it. Save it.
 
-**Filing code (type of document)** — The court's name for a kind of paper, like *Complaint* or
+**Filing code (type of document)** — The name of the document you are filing, like *Complaint* or
 *Appearance*.
 
 **Hearing** — A meeting with a judge about your case. It may be in person or

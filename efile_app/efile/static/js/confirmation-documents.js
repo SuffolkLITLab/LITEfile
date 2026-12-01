@@ -41,7 +41,6 @@
                     gettext("You can choose this after you find your court case on the next screen.") : gettext("Choose a court and case type first.");
             }
         });
-        document.getElementById("document-types-instruction").hidden = waitingForCase;
         document.getElementById("document-types-after-lookup").hidden = !waitingForCase;
 
     }

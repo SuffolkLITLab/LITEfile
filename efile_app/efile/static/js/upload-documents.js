@@ -1,8 +1,4 @@
 (function() {
-    function mergeFiles(existingFiles, incomingFiles) {
-        return [...existingFiles, ...incomingFiles];
-    }
-
     function extractionPollDelay(attempt, waitSeconds, random = Math.random) {
         // Start promptly, then spread long waits across a bounded interval.
         // Never schedule past the server's manual-entry deadline.
@@ -12,7 +8,6 @@
 
     if (typeof module !== "undefined" && module.exports) {
         module.exports = {
-            mergeFiles,
             extractionPollDelay
         };
     }
@@ -198,8 +193,11 @@
         uploadButton.disabled = uploading || uploadBlocked || selectedFiles.size === 0;
     }
 
+    let savingChoice = false;
+    let failedChoiceAction = "";
+
     function canContinue() {
-        return !uploading && (analysisReady || waitOver);
+        return !savingChoice && !failedChoiceAction && !uploading && (analysisReady || waitOver);
     }
 
     function showAnalysisStatus(title, detail) {
@@ -222,6 +220,11 @@
     function updateContinue() {
         const disabled = !canContinue();
         continueButton.classList.toggle("disabled", disabled);
+        if (continueButton.tagName === "BUTTON") {
+            continueButton.disabled = disabled;
+            refreshProcessingActions();
+            return;
+        }
         if (disabled) {
             continueButton.setAttribute("aria-disabled", "true");
             continueButton.setAttribute("tabindex", "-1");
@@ -235,7 +238,8 @@
     }
 
     continueButton.addEventListener("click", (event) => {
-        if (!canContinue()) event.preventDefault();
+        if (!canContinue() || form.dataset.awaitingConfirmation === "true") event.preventDefault();
+        if (canContinue() && form.dataset.awaitingConfirmation === "true") saveAiPreference("confirm_analysis");
     });
     updateContinue();
     // The server decides when the wait is over; its status checks open
@@ -276,31 +280,59 @@
     }
 
 
-    async function saveAiPreference() {
-        const optedOut = aiOptOut.checked;
+    function addAiChoice(body) {
+        body.set("ai_opt_out", aiIsOff() ? "yes" : "");
+        if (aiChoiceTouched && aiRememberChoice) body.set("remember_ai_choice", aiRememberChoice.checked ? "yes" : "no");
+    }
+
+    async function saveAiPreference(action = "ai_preference") {
+        if (savingChoice || !aiOptOut) return;
+        savingChoice = true;
+        failedChoiceAction = "";
+        aiOptOut.disabled = true;
+        if (aiRememberChoice) aiRememberChoice.disabled = true;
+        updateContinue();
+        const error = document.getElementById("ai-choice-error");
+        error.hidden = true;
         const body = new FormData();
-        body.append("action", "ai_preference");
-        body.append("ai_opt_out", optedOut ? "yes" : "");
-        if (aiChoiceTouched && aiRememberChoice) {
-            body.append("remember_ai_choice", aiRememberChoice.checked ? "yes" : "no");
-        }
+        body.append("action", action);
+        addAiChoice(body);
         body.append("csrfmiddlewaretoken", apiUtils.getCSRFToken());
         try {
             const result = await documentRequests.json(
                 aiOptOut.dataset.preferenceUrl || window.location.href,
                 "We could not save your AI choice. Try again.", {
                     method: "POST",
+                    keepalive: true,
                     body
                 }
             );
             // The document on file was already read the other way, so the page
             // is showing answers that no longer apply. Reload into the fresh
             // analysis instead of leaving them there.
-            if (result.reanalyzing) window.location.reload();
-        } catch (error) {
-            showError(error.message);
+            if (action === "confirm_analysis") {
+                const next = new URL(window.location.href);
+                next.searchParams.set("draft", new URL(aiOptOut.dataset.preferenceUrl, next).searchParams.get("draft"));
+                next.searchParams.set("continue_after_check", "1");
+                window.location.replace(next.href);
+                return;
+            }
+            if (result.reanalyzing) {
+                window.location.reload();
+                return;
+            }
+        } catch (failure) {
+            failedChoiceAction = action;
+            document.getElementById("ai-choice-error-text").textContent = failure.message;
+            error.hidden = false;
         }
+        savingChoice = false;
+        aiOptOut.disabled = false;
+        if (aiRememberChoice) aiRememberChoice.disabled = false;
+        updateContinue();
     }
+
+    document.getElementById("retry-ai-choice")?.addEventListener("click", () => saveAiPreference(failedChoiceAction));
 
     if (aiOptOut) {
         aiOptOut.addEventListener("change", () => {
@@ -336,6 +368,7 @@
         const transfer = new DataTransfer();
         selectedFiles.forEach((file) => transfer.items.add(file));
         input.files = transfer.files;
+        updateContinue();
         updateUploadButton();
         pendingSection.hidden = selectedFiles.size === 0;
         pendingCount.textContent = selectedFiles.size;
@@ -394,18 +427,26 @@
         mainDialog.close();
         form.requestSubmit();
     });
-    document.getElementById("main-document-cancel").addEventListener("click", () => mainDialog.close());
+
+    function cancelMainChoice() {
+        selectedFiles.clear();
+        syncFiles();
+        mainDialog.close();
+    }
+    mainDialog.addEventListener("cancel", cancelMainChoice);
+    document.getElementById("main-document-cancel").addEventListener("click", cancelMainChoice);
 
     function addFiles(files) {
         // Each selection is a separate filing document, even if it refers to
         // the same PDF. Removal uses its selection ID, never its filename.
-        const merged = mergeFiles(selectedFiles.values(), files);
+        if (uploading || uploadBlocked || !files.length) return;
+        const merged = Array.from(files);
         const limits = window.UploadLimits;
         const problem = limits?.uploadProblem(merged, limits.limitsFrom(input));
         if (problem) {
             // Keep the earlier selection; nothing from this one is sent.
             syncFiles();
-            showError(`${problem} No new files were added.`);
+            showError(problem);
             return;
         }
         errorBox.hidden = true;
@@ -423,6 +464,7 @@
         mainFileKey = null;
         merged.forEach((file) => selectedFiles.set(String(++nextSelectionId), file));
         syncFiles();
+        if (files.length) form.requestSubmit();
     }
 
     input.addEventListener("change", () => addFiles(input.files));
@@ -496,11 +538,10 @@
         errorBox.hidden = true;
         state.hidden = false;
         updateUploadButton();
-        // Only the first upload's main document is read for suggestions.
-        const reading = !hasLead;
-        rememberUpload(reading);
+        // Reading starts only after the filer confirms the AI choice.
+        rememberUpload(false);
         setProcessingPhase("uploading", {
-            reading
+            reading: false
         });
         stateTitle.textContent = "Uploading your files…";
         stateDetail.textContent = "Keep this page open while we make your PDFs.";
@@ -520,15 +561,15 @@
             if (result.preparation_pending) nextPhase = "preparing";
             else if (result.extraction_pending) nextPhase = "reading";
             setProcessingPhase(nextPhase, {
-                reading
+                reading: result.extraction_pending
             });
-            stateTitle.textContent = pending ? "Processing your documents…" : "Your documents are ready";
+            stateTitle.textContent = pending ? "Processing your documents…" : "Your files are uploaded";
             let pendingDetail = "Please wait while we read your document to suggest answers. You can continue when it is ready.";
-            if (result.preparation_pending) pendingDetail = "Your files are uploaded. Please wait while we prepare the PDFs and check them for case information.";
+            if (result.preparation_pending) pendingDetail = "Your files are uploaded. Please wait while we prepare the PDFs.";
             else if (aiIsOff()) pendingDetail = "AI is off. We are looking for form and case numbers.";
             stateDetail.textContent = pending ?
                 pendingDetail :
-                "Review what we found before you continue.";
+                "";
             const replacement = form.querySelector('[name="replace_document_id"]');
             if (replacement) replacement.value = "";
             window.setTimeout(() => window.location.reload(), 300);
@@ -545,6 +586,7 @@
             stateTitle.textContent = analysisTitle;
             stateDetail.textContent = analysisDetail;
             showError(message);
+            uploadButton.hidden = uploadBlocked;
             updateUploadButton();
         }
     });
@@ -574,10 +616,41 @@
     let pollAttempt = 0;
     let previousStatus = null;
 
+    function openConfirmedDraftIfReady() {
+        const current = new URL(window.location.href);
+        if (!current.searchParams.has("continue_after_check") || !analysisReady || savingChoice || uploading ||
+            !continueButton.dataset.continueUrl) return false;
+        const next = new URL(continueButton.dataset.continueUrl, current);
+        next.searchParams.set("draft", current.searchParams.get("draft"));
+        window.location.replace(next.href);
+        return true;
+    }
+
     function showPendingAnalysis(result) {
         if (result.wait_seconds === 0) endWait();
         const detail = result.delay_message || (waitOver ? manualEntryMessage : initialAnalysisDetail);
         if (detail !== analysisDetail) showAnalysisStatus(analysisTitle, detail);
+    }
+
+    function showCompletedAnalysis(result) {
+        let readyTitle = "Document analysis is ready";
+        if (result.ai_opted_out) readyTitle = "We finished checking your document";
+        // Nothing is reviewed on this page: the details are on the next
+        // one, so say where the checking actually happens.
+        const nextPageNudge = "Review the information carefully on the next page.";
+        showAnalysisStatus(
+            result.status === "failed" ? "Your document is ready for manual review" : readyTitle,
+            result.total_pages > result.pages_analyzed ?
+            `We read the first ${result.pages_analyzed} of ${result.total_pages} pages. ${nextPageNudge}` :
+            nextPageNudge
+        );
+        updateContinue();
+        if (!uploading && processingPhase() === "reading") setProcessingPhase("ready");
+        const analyzingPill = document.querySelector(".status-pill--analyzing");
+        if (analyzingPill) {
+            analyzingPill.classList.replace("status-pill--analyzing", "status-pill--ready");
+            analyzingPill.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Ready';
+        }
     }
 
     async function pollExtraction() {
@@ -595,25 +668,9 @@
                 return;
             }
 
-            let readyTitle = "Document analysis is ready";
-            if (result.ai_opted_out) readyTitle = "We finished checking your document";
-            // Nothing is reviewed on this page: the details are on the next
-            // one, so say where the checking actually happens.
-            const nextPageNudge = "Review the information carefully on the next page.";
             analysisReady = true;
-            showAnalysisStatus(
-                result.status === "failed" ? "Your document is ready for manual review" : readyTitle,
-                result.total_pages > result.pages_analyzed ?
-                `We read the first ${result.pages_analyzed} of ${result.total_pages} pages. ${nextPageNudge}` :
-                nextPageNudge
-            );
-            updateContinue();
-            if (!uploading && processingPhase() === "reading") setProcessingPhase("ready");
-            const analyzingPill = document.querySelector(".status-pill--analyzing");
-            if (analyzingPill) {
-                analyzingPill.classList.replace("status-pill--analyzing", "status-pill--ready");
-                analyzingPill.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i> Ready';
-            }
+            if (openConfirmedDraftIfReady()) return;
+            showCompletedAnalysis(result);
         } catch (error) {
             showAnalysisStatus(analysisTitle, error.message);
             if (error.kind !== "uncertain") return;
@@ -633,6 +690,8 @@
             setProcessingPhase(serverPhase, {
                 reading: recalled?.reading ?? true
             });
+        } else if (form.dataset.awaitingConfirmation === "true") {
+            forgetUpload();
         } else if (recalled) {
             stateTitle.textContent = "Your documents are ready";
             stateDetail.textContent = hasLead ?
@@ -643,6 +702,7 @@
             });
         }
     }
+    if (openConfirmedDraftIfReady()) return;
     reopenProcessing();
 
     pollExtraction();

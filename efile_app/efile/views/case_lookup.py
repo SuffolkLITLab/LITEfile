@@ -76,6 +76,12 @@ def case_lookup(request, jurisdiction):
             },
             current_step=WorkflowStepKey.CASE_CONFIRMATION,
         )
+        key = f"case_lookup_format_{draft.pk}"
+        entered = data.get("entered_case_number")
+        if isinstance(entered, str) and entered and entered != docket_number:
+            request.session[key] = [tracking_id, docket_number, entered[:120]]
+        else:
+            request.session.pop(key, None)
         return JsonResponse(
             {
                 "success": True,
@@ -87,10 +93,10 @@ def case_lookup(request, jurisdiction):
         )
 
     context = {
-        "is_logged_in": True,
-        "filing_draft": draft_snapshot(draft),
         "return_to": return_target(request),
         "can_return_to_review": import_ready(draft),
+        "is_logged_in": True,
+        "filing_draft": draft_snapshot(draft),
         "guessed_court": (draft.extracted_guesses or {}).get("court", ""),
         "selected_court_code": draft.court_code,
         "docket_number": draft.docket_number or (draft.extracted_guesses or {}).get("docket number", ""),

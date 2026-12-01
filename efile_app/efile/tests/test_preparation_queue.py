@@ -88,9 +88,13 @@ def test_acceptance_is_durable_idempotent_and_does_not_prepare(draft, storage, m
         require_document_previews(draft)
 
 
-def test_worker_prepares_outside_transaction_and_publishes_once(draft, storage, monkeypatch):
+@pytest.mark.parametrize("deferred", [False, True])
+def test_worker_prepares_outside_transaction_and_publishes_once(draft, storage, monkeypatch, deferred):
+    from efile.services.document_extractions import queue_document_extraction
+
+    monkeypatch.setattr("efile.services.document_uploads.queue_document_extraction", queue_document_extraction)
     source = pdf_bytes("The same filing bytes")
-    job = enqueue(draft, files(source, source))
+    job = enqueue(draft, files(source, source), defer_extraction=deferred)
 
     def checked_prepare(file, jurisdiction):
         assert not connection.in_atomic_block
@@ -106,6 +110,7 @@ def test_worker_prepares_outside_transaction_and_publishes_once(draft, storage, 
     documents = list(draft.documents.order_by("pk"))
     assert len(documents) == 2
     assert [doc.role for doc in documents] == ["lead", "supporting"]
+    assert hasattr(documents[0], "extraction") is (not deferred)
     assert all(storage[1][doc.s3_key] == source for doc in documents)
     assert all(doc.preparation == "unchanged" and doc.preparation_reviewed_at is None for doc in documents)
     assert len(storage[1]) == 2  # No redundant storage of unchanged bytes.
@@ -187,15 +192,19 @@ def test_in_flight_work_cannot_resurrect_cancelled_or_frozen_upload(draft, stora
     assert storage[0].upload_file.call_count == 1  # Only original acceptance.
 
 
-def test_replacement_keeps_old_document_until_success(draft, storage):
+@pytest.mark.parametrize("old_status", ["processing", "complete"])
+def test_replacement_keeps_old_document_until_success(draft, storage, old_status):
+    from efile.models import DocumentExtraction
+
     original = pdf_bytes("Old filing")
     upload_files(draft, files(original), "illinois")
     document = draft.documents.get()
     document.filing_type_code = "synthetic-code"
     document.save()
     old_key = document.s3_key
+    DocumentExtraction.objects.create(document=document, status=old_status)
     replacement = pdf_bytes("Replacement filing")
-    job = enqueue(draft, files(replacement), replacement_id=document.pk)
+    job = enqueue(draft, files(replacement), replacement_id=document.pk, defer_extraction=True)
     document.refresh_from_db()
     assert document.s3_key == old_key
     with pytest.raises(ValueError):
@@ -205,6 +214,7 @@ def test_replacement_keeps_old_document_until_success(draft, storage):
     document.refresh_from_db()
     assert draft.documents.count() == 1
     assert storage[1][document.s3_key] == replacement
+    assert not DocumentExtraction.objects.filter(document=document).exists()
     assert document.filing_type_code == "synthetic-code"
     assert document.preparation_reviewed_at is None
 
@@ -232,7 +242,7 @@ def test_http_acceptance_resume_and_ownership(draft, storage, client, django_use
     page = client.get(url)
     assert "Preparing your documents…" in page.content.decode()
     assert b"spinner-border" in page.content
-    assert b"this page will update automatically" in page.content
+    assert b"This page will update when they are ready." in page.content
     from bs4 import BeautifulSoup
 
     panel = BeautifulSoup(page.content, "html.parser").select_one("#preparation-state")

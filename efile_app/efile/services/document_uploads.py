@@ -27,6 +27,7 @@ def upload_files(
     *,
     current_step=WorkflowStepKey.UPLOAD_DOCUMENTS,
     replace_document_id=None,
+    defer_extraction=False,
     _prepared_documents=None,
     _preparation_job_id=None,
     _stored_documents=None,
@@ -95,7 +96,8 @@ def upload_files(
                             draft.extracted_guesses = {}
                             draft.extraction_review_fingerprint = ""
                             draft.filing_type_proposal = {}
-                            queue_document_extraction(replacement)
+                            if not defer_extraction:
+                                queue_document_extraction(replacement)
                         continue
                     is_lead = not has_lead
                     document = FilingDocument.objects.create(
@@ -107,7 +109,8 @@ def upload_files(
                     if is_lead:
                         has_lead = True
                         draft.extracted_guesses = {}
-                        queue_document_extraction(document)
+                        if not defer_extraction:
+                            queue_document_extraction(document)
                     else:
                         order += 1
                 draft.current_step = str(current_step)

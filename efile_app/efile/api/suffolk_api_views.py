@@ -4,6 +4,9 @@ API views for Suffolk LIT Lab integration
 
 import json
 import logging
+import re
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 import requests
 from django.conf import settings
@@ -11,6 +14,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from requests.exceptions import RequestException
 
+from efile.services.existing_cases import text
 from efile.utils.case_data_utils import get_case_data, update_case_data
 from efile.utils.efsp_security import validated_code, validated_jurisdiction
 from efile.utils.jurisdiction_stuff import get_jurisdiction_from_request, get_jurisdiction_token, has_jurisdiction_login
@@ -32,6 +36,78 @@ def set_access_control_headers(response):
     response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     response["Access-Control-Allow-Headers"] = "Content-Type, X-CSRFToken"
     return response
+
+
+def docket_spellings(number, state):
+    """Keep the original first and only vary recognized docket fields."""
+    original = number.strip()
+    compact = re.sub(r"[\s-]+", "", original).upper()
+    candidates = [original]
+    match = re.fullmatch(r"0*((?:19|20)[0-9]{2})[\s-]*0*([A-Z]{1,4})[\s-]*([0-9]{1,8})", original.upper())
+    if state == "illinois" and match:
+        year, division, serial = match.groups()
+        digits = serial.lstrip("0") or "0"
+        candidates.append(compact)
+        for suffix in dict.fromkeys([serial, digits, digits.zfill(6)]):
+            candidates.extend([f"{year}{division}{suffix}", f"{year}-{division}-{suffix}"])
+    return list(dict.fromkeys(candidates))
+
+
+class DocketLookupError(Exception):
+    pass
+
+
+def fetch_docket_records(url, headers, spelling, *, timeout):
+    response = requests.get(
+        url, params={"docket_number": spelling}, headers=headers, timeout=timeout, allow_redirects=False
+    )
+    if response.status_code == 404:
+        return []
+    response.raise_for_status()
+    records = response.json()
+    if not isinstance(records, list) or any(
+        not isinstance(record, dict) or not isinstance(record.get("value", record), dict) for record in records
+    ):
+        raise DocketLookupError("The court returned an incomplete search result. Please try again.")
+    return records
+
+
+def displayed_docket_key(number):
+    """Compare the court's returned spelling without changing letters or digits."""
+    return re.sub(r"[\s-]+", "", number).upper()
+
+
+def unique_docket(records, spellings, *, exact=False):
+    matches = {}
+    for record in records:
+        case = record.get("value", record)
+        docket = text(case.get("caseDocketID")).strip()
+        if displayed_docket_key(docket) not in spellings and not (exact and not docket and len(records) == 1):
+            continue
+        tracking_id = text(case.get("caseTrackingID"))
+        if not tracking_id:
+            raise DocketLookupError("The court returned an incomplete case record. Check the court and case number.")
+        matches[tracking_id] = record
+    if len(matches) > 1 or (exact and len(records) > 1 and not matches):
+        raise DocketLookupError(
+            "The court returned several possible cases. Check the court and enter the full number from your case record."
+        )
+    return list(matches.values())
+
+
+def lookup_docket_records(url, headers, number, state):
+    original, *alternates = docket_spellings(number, state)
+    records = fetch_docket_records(url, headers, original, timeout=30)
+    exact = unique_docket(records, {displayed_docket_key(original)}, exact=True)
+    if exact or not alternates:
+        return exact, False
+    # Every response matters: two different tracking IDs make a result ambiguous.
+    with ThreadPoolExecutor(max_workers=len(alternates)) as pool:
+        fetch_alternate = partial(fetch_docket_records, url, headers, timeout=15)
+        for batch in pool.map(fetch_alternate, alternates):
+            records.extend(batch)
+    matches = unique_docket(records, {displayed_docket_key(value) for value in [original, *alternates]})
+    return matches, bool(matches)
 
 
 @require_http_methods(["GET", "POST", "OPTIONS"])
@@ -62,7 +138,7 @@ def lookup_case(request):
             case_number = data.get("caseNumber")
             jurisdiction = data.get("jurisdiction")
 
-        if not court or not case_number:
+        if not court or not isinstance(case_number, str) or not case_number.strip():
             response = JsonResponse({"success": False, "error": "Both court and caseNumber are required"}, status=400)
             return set_access_control_headers(response)
 
@@ -78,11 +154,6 @@ def lookup_case(request):
             return JsonResponse({"success": False, "error": "Sign in to this jurisdiction first."}, status=401)
         api_url = f"{settings.EFSP_URL}/jurisdictions/{state}/cases/courts/{court}/cases"
 
-        # Add query parameter for docket number
-        params = {"docket_number": case_number}
-
-        logger.info(f"Looking up case {case_number} in court {court} at {api_url}")
-
         # Get authentication credentials dynamically
         tyler_token = get_tyler_token(request, state)
 
@@ -97,11 +168,7 @@ def lookup_case(request):
                 state,
             )
 
-        # Make the API request - using GET with query parameters
-        response = requests.get(api_url, params=params, headers=headers, timeout=30, allow_redirects=False)
-
-        response.raise_for_status()
-        api_data = response.json()
+        api_data, alternate_format = lookup_docket_records(api_url, headers, case_number, state)
 
         # Extract relevant information from the eFile API response
         # The response should be an array of case objects
@@ -173,12 +240,15 @@ def lookup_case(request):
             {
                 "success": success,
                 "caseInfo": case_info,
+                "alternate_format": alternate_format,
                 "fullResponse": api_data,  # Include full response for debugging
             }
         )
 
         return set_access_control_headers(response)
 
+    except DocketLookupError as error:
+        return set_access_control_headers(JsonResponse({"success": False, "error": str(error)}))
     except (ValueError, UnicodeDecodeError):
         # This only applies to POST requests
         response = JsonResponse({"success": False, "error": "Invalid jurisdiction, court, or request data"}, status=400)
