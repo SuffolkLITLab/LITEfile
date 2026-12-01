@@ -105,18 +105,31 @@ async function main() {
             height: 1000
         });
         await screenshot("01-processing-uploading.png");
+        const progressAudit = await new AxeBuilder({
+            page
+        }).include("#processing-dialog").analyze();
+        assert.deepEqual(progressAudit.violations.map(item => item.id), []);
+        // A newer choice in another tab must survive an older transfer arriving last.
+        const otherTab = await context.newPage();
+        await otherTab.goto(config.baseUrl + config.uploadUrl);
+        await Promise.all([
+            otherTab.waitForResponse(response => response.request().method() === "POST" && response.url().includes("upload-documents")),
+            otherTab.locator("#ai-opt-out").uncheck()
+        ]);
+        await otherTab.close();
         releaseUpload();
         await uploaded;
         await page.unroute(/upload-documents\/(\?|$)/);
         await page.waitForFunction(() => document.querySelectorAll(".document-row").length === 2);
         assert.equal(await page.locator("#processing-dialog").isVisible(), false);
-        assert.equal(await page.locator("#ai-opt-out").isChecked(), true);
+        assert.equal(await page.locator("#ai-opt-out").isChecked(), false);
         const choice = page.locator("#ai-opt-out");
-        for (const checked of [false, true]) {
+        for (const checked of [true, false, true]) {
             await Promise.all([
                 page.waitForResponse(response => response.request().method() === "POST" && response.url().includes("upload-documents")),
                 choice.setChecked(checked)
             ]);
+            await page.waitForFunction(() => !document.getElementById("continue-to-analysis").disabled);
             await page.reload();
             assert.equal(await choice.isChecked(), checked);
             assert.equal(await page.getByRole("button", {
