@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from efile.services.fee_quotes import WAIVER_ACCOUNT_TYPE
 from efile.services.filings import court_contact
+from efile.services.notification_email_html import render_message_body, render_notification_email
 from efile.services.waiver_documents import has_waiver_document
 
 PROXY_EMAIL_FIELDS_REQUIRED = (
@@ -71,17 +72,13 @@ def submission_email_fields(request, draft, jurisdiction, config=None):
         "court_description": _template_value(getattr(draft, "court_name", "") or "the court"),
         "waiver_line": _waiver_line(draft, waiver_url),
     }
-    delivery_filter = "|escape" if notification_config.get("format") == "html" else ""
+    html_email = notification_config.get("format") == "html"
+    delivery_filter = "|escape" if html_email else ""
     values.update({key: "{{ " + value + delivery_filter + " }}" for key, value in DELIVERY_VALUES.items()})
     values.update(_conditional_text(notification_config, draft))
-    fields = {
-        field: Template(templates[field]).safe_substitute(values).strip() for field in PROXY_EMAIL_FIELDS_REQUIRED
-    }
-    if "from_email" in templates:
-        fields["from_email"] = Template(templates["from_email"]).safe_substitute(values).strip()
-    if notification_config.get("format") == "html":
+    timing = None
+    if html_email:
         from efile.services.filing_timing import court_filing_timing
-        from efile.services.notification_email_html import render_notification_email
 
         timing = court_filing_timing(jurisdiction, draft.court_code, config)
         # Timing text also crosses the proxy's second template-rendering pass.
@@ -89,9 +86,16 @@ def submission_email_fields(request, draft, jurisdiction, config=None):
             key: {name: _template_value(value) for name, value in item.items()} if isinstance(item, dict) else item
             for key, item in timing.items()
         }
-        for field in PROXY_EMAIL_FIELDS:
-            if field.endswith("_contents"):
-                fields[field] = render_notification_email(field, fields[field], _template_value(tracker_url), timing)
+    fields = {}
+    for field in PROXY_EMAIL_FIELDS:
+        if field not in templates:
+            continue
+        if not field.endswith("_contents"):
+            fields[field] = Template(templates[field]).safe_substitute(values).strip()
+        elif html_email:
+            fields[field] = render_notification_email(field, templates[field], values, timing)
+        else:
+            fields[field] = render_message_body(templates[field], values, plain_text=True)
     return fields
 
 

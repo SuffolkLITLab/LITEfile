@@ -307,8 +307,10 @@ def test_saved_callback_templates_do_not_repeat_submission_day_holiday_guidance(
             "closure_note": "Indigenous Peoples’ Day may add 1 day.",
         }
     }
-    confirmation = render_notification_email("email_confirmation_contents", "Submitted", "https://example.test", timing)
-    callback = render_notification_email("neutral_contents", "Updated", "https://example.test", timing)
+    confirmation = render_notification_email(
+        "email_confirmation_contents", "Submitted", {"tracker_url": "https://example.test"}, timing
+    )
+    callback = render_notification_email("neutral_contents", "Updated", {"tracker_url": "https://example.test"}, timing)
     assert "Indigenous Peoples’ Day may add 1 day." in confirmation
     assert "Indigenous Peoples’ Day" not in callback
     assert timing["review"]["closure_note"]
@@ -510,3 +512,174 @@ def test_delivery_placeholders_are_rejected_outside_email_bodies(field):
     config["submission_notifications"]["templates"][field] = "${filing_transaction}"
     with pytest.raises(ImproperlyConfigured, match="only in email bodies"):
         submission_email_fields(RequestFactory().get("/"), fake_draft(), "illinois", config)
+
+
+@pytest.mark.parametrize("jurisdiction", config_loader.get_available_jurisdictions())
+@pytest.mark.parametrize("status", ["Returned", "under-review", "future status"])
+def test_current_email_templates_keep_their_copy_after_markdown_and_delivery(jurisdiction, status):
+    from bs4 import BeautifulSoup
+    from django.template import Context, Engine
+
+    config = deepcopy(config_loader.load_jurisdiction_config(jurisdiction))
+    notifications = config["submission_notifications"]
+    notifications["enabled"] = True
+    request = RequestFactory().get("/")
+    draft = fake_draft(court_code="adams", selected_payment_account_type="WV")
+    tracker = request.build_absolute_uri(reverse("submission_tracker", kwargs={"public_id": draft.public_id}))
+    engine = Engine(autoescape=False)
+    delivery = Context({"status": status, "transaction_id": "T-123", "envelope_id": "E-123"}, autoescape=False)
+    notifications["format"] = "plain_text"
+    plain = submission_email_fields(request, draft, jurisdiction, config)
+    notifications["format"] = "html"
+    fields = submission_email_fields(request, draft, jurisdiction, config)
+
+    for field, value in fields.items():
+        if not field.endswith("_contents"):
+            assert value == plain[field]
+            continue
+        reference = engine.from_string(plain[field]).render(delivery)
+        soup = BeautifulSoup(engine.from_string(value).render(delivery), "html.parser")
+        body = soup.select_one("#filing-message")
+        assert body is not None
+        links = body.find_all("a", href=tracker)
+        assert len(links) == 1
+        if links[0].get_text() == "View filing status and next steps":
+            links[0].replace_with(tracker)
+        for listing in body.select("ul, ol"):
+            start = int(str(listing.get("start", 1)))
+            for number, item in enumerate(listing.find_all("li", recursive=False), start):
+                item.insert(0, "• " if listing.name == "ul" else f"{number}. ")
+        assert body.get_text(" ", strip=True).split() == reference.split()
+        assert not any(delimiter in str(body) for delimiter in ("{{", "{%", "$tracker_url"))
+        assert soup.h1 and soup.h1.get_text() == "Your filing update"
+
+
+def test_email_markdown_uses_authored_structure_and_keeps_filing_values_literal():
+    from bs4 import BeautifulSoup
+
+    config = deepcopy(config_loader.load_jurisdiction_config("illinois"))
+    template = (
+        "**What’s next?**\n"
+        "- Contact the clerk.$local_help_line\n"
+        "- Read the [court guide](https://example.test/guide).\n"
+        "$illinois_waiver_note\n\n"
+        "1. Keep your *receipt*.\n"
+        "2. Open [filing details](${tracker_url}).\n\n"
+        "Filed$case_description. <b>Literal HTML</b> $$25\n"
+        "[Unsupported link](ftp://example.test/)\n\n"
+        "$tracker_url"
+    )
+    config["submission_notifications"]["templates"]["email_confirmation_contents"] = template
+    title = "**Morgan** [notice](https://example.test/unexpected) <b>Taylor</b> {{status}}"
+    fields = submission_email_fields(
+        RequestFactory().get("/"),
+        fake_draft(case_title=title, court_code="adams", selected_payment_account_type="WV"),
+        "illinois",
+        config,
+    )
+    body = BeautifulSoup(fields["email_confirmation_contents"], "html.parser").select_one("#filing-message")
+    assert body is not None
+    assert [tag.get_text() for tag in body.select("strong")] == ["What’s next?"]
+    assert [tag.get_text() for tag in body.select("em")] == ["receipt"]
+    assert len(body.select("ul > li")) == len(body.select("ol > li")) == 2
+    assert "217-277-2100" in body.select("ul > li")[0].get_text()
+    waiver = body.find(string=lambda text: text and "If you applied for a fee waiver" in text)
+    assert waiver and not waiver.find_parent("li")
+    tracker = f"http://testserver/submissions/{PUBLIC_ID}/"
+    assert [a["href"] for a in body.select("a[href]")] == ["https://example.test/guide", tracker, tracker]
+    assert title.replace("{{status}}", "%7B%7Bstatus%7D%7D") in body.get_text()
+    assert "<b>Literal HTML</b> $25" in body.get_text()
+    assert not body.select("b, img")
+
+
+@pytest.mark.parametrize("value, items", [("", ["Keep"]), ("\nOptional note", ["Optional note", "Keep"])])
+@pytest.mark.parametrize("marker, selector", [("-", "ul"), ("1.", "ol")])
+def test_optional_list_item_keeps_its_marker_only_when_present(value, items, marker, selector):
+    from bs4 import BeautifulSoup
+
+    from efile.services.notification_email_html import render_notification_email
+
+    template = f"Before\n{marker} $note\n{marker} Keep\n\nAfter"
+    html = render_notification_email(
+        "email_confirmation_contents", template, {"note": value, "tracker_url": "https://example.test/"}
+    )
+    soup = BeautifulSoup(html, "html.parser")
+    assert [li.get_text() for li in soup.select(f"#filing-message > {selector} > li")] == items
+
+
+@pytest.mark.parametrize(
+    "show, expected",
+    [(True, "<ul>\n<li>Read <strong>this</strong></li>\n</ul>"), (False, "<ol>\n<li>Wait</li>\n</ol>")],
+)
+def test_delivery_condition_owns_the_entire_markdown_block(show, expected):
+    from django.template import Context, Engine
+
+    from efile.services.notification_email_html import render_message_body
+
+    template = "Before\n{% if count > 1 %}\n- Read **this**\n{% else %}\n1. Wait\n{% endif %}\nAfter"
+    body = render_message_body(template, {"tracker_url": "https://example.test/"})
+    rendered = Engine().from_string(body).render(Context({"count": 2 if show else 1}))
+    assert rendered.split() == f"<p>Before</p> {expected} <p>After</p>".split()
+
+
+def test_empty_or_escaped_fields_cannot_change_markdown_structure():
+    from bs4 import BeautifulSoup
+
+    from efile.services.notification_email_html import render_message_body
+
+    tracker = "https://example.test/status/"
+    template = (
+        "**$empty**\nNext\n\n`$empty`\n\n- Contact\n  $help_line\n- Next\n\n"
+        r"\$tracker_url and &#36;tracker_url and $envelope\_number. "
+        "[Open $tracker_url](https://example.test/help) and $tracker_url"
+    )
+    html = render_message_body(
+        template,
+        {"tracker_url": tracker, "help_line": "\nCall the clerk.", "empty": "", "envelope_number": "delivery value"},
+    )
+    body = BeautifulSoup(html, "html.parser")
+    assert not body.select("hr")
+    assert body.code is not None and body.code.get_text() == ""
+    assert [li.get_text(" ", strip=True) for li in body.select("ul > li")] == ["Contact Call the clerk.", "Next"]
+    assert "$tracker_url and $tracker_url and $envelope_number." in body.get_text()
+    assert [link.get("href") for link in body.select("a")] == ["https://example.test/help", tracker]
+    assert not body.select("a a")
+
+
+@pytest.mark.parametrize(
+    "url,allowed",
+    [
+        ("https://example.test/help", True),
+        ("mailto:help@example.test", True),
+        ("tel:5550100", True),
+        ("https:missing-host", False),
+        ("/help", False),
+        ("//example.test/help", False),
+        ("tel:", False),
+    ],
+)
+def test_email_markdown_links_need_a_destination(url, allowed):
+    from bs4 import BeautifulSoup
+
+    from efile.services.notification_email_html import render_message_body
+
+    html = render_message_body(f"[Help]({url})", {"tracker_url": "https://example.test/status/"})
+    assert bool(BeautifulSoup(html, "html.parser").select("a[href]")) is allowed
+
+
+def test_smtp_body_renders_markdown_and_preserves_values_and_link_destinations():
+    from efile.services.notification_email_html import render_message_body
+
+    tracker = "https://example.test/status/"
+    case = "**Morgan** [literal] & Taylor"
+    template = (
+        "## **What’s next?**\n\n- Read the *notice* for $case.\n"
+        "  - Open [filing details](${tracker_url}).\n\n"
+        "3. Keep your `receipt`.\n4. Read [the court guide](https://example.org/guide).\n\n"
+        "Email <help@example.org> or open $tracker_url"
+    )
+    assert render_message_body(template, {"case": case, "tracker_url": tracker}, plain_text=True) == (
+        f"What’s next?\n\n• Read the notice for {case}.\n  • Open filing details: {tracker}.\n\n"
+        "3. Keep your receipt.\n4. Read the court guide: https://example.org/guide.\n\n"
+        f"Email help@example.org or open {tracker}"
+    )
