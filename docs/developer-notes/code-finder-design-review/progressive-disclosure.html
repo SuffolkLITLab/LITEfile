@@ -1,0 +1,1510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Choose a filing type · LITEfile practice</title>
+<style>
+:root{color-scheme:light;font:100%/1.5 "Source Sans 3",system-ui,sans-serif;color:#143631;background:#f2f5f0}
+*{box-sizing:border-box}
+body{margin:0}
+header{border-bottom:1px solid #bccdc4;background:#fff}
+.bar,main{width:min(100% - 2rem,43rem);margin:auto}
+.bar{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.75rem;padding:.85rem 0}
+.brand{font:bold 1.4rem Georgia,serif;letter-spacing:-.04em}
+.practice{font-size:.9rem;color:#415950}
+main{padding:clamp(.85rem,3vw,2.5rem) 0 2rem}
+details{margin-bottom:1rem}
+summary{cursor:pointer;width:fit-content;padding:.4rem .15rem;color:#285e50}
+.settings{padding:.8rem;background:white;border:1px solid #bdccc3;border-radius:.5rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.6rem}
+.card{background:#fff;border:1px solid #bdccc3;border-radius:.85rem;overflow-wrap:anywhere}
+.scope{background:#e1eee4;border-radius:.8rem .8rem 0 0;padding:1rem clamp(1rem,4vw,2rem);border-bottom:1px solid #c5d7ca}
+.scope strong{display:block;font-size:1.25rem}
+.eyebrow{font-weight:650;font-size:.82rem;color:#385b49}
+.case{font-size:.9rem}
+.panel{container-type:inline-size;padding:clamp(1rem,4vw,2rem)}
+h1{font:normal clamp(1.75rem,4vw,2.35rem)/1.15 Georgia,serif;margin:0 0 1.25rem}
+h2{font-size:1rem;margin:.9rem 0 .5rem}
+label{font-weight:650;display:block}
+input,select,button{font:inherit}
+input,select{color:#143631;background:#fff;border:1px solid #71877a;border-radius:.38rem;width:100%;min-height:2.75rem;padding:.55rem .65rem}
+input::placeholder{color:#5b6960}
+button{color:#174f41;cursor:pointer;background:#fff;border:1px solid #809d8c;border-radius:.4rem;min-height:2.75rem;padding:.45rem .85rem;font-weight:600}
+button:hover{background:#edf5ed}
+:focus-visible{scroll-margin-block:.5rem}
+:focus-visible,[tabindex="-1"]:focus{outline:3px solid #185bb0;outline-offset:2px}
+.search{display:flex;gap:.45rem;align-items:center;margin-top:.3rem}
+input{min-width:0}
+.chips{display:flex;gap:.45rem;flex-wrap:wrap}
+.chips button{background:#eef5ec}
+.link{background:transparent;border:0;text-decoration:underline;text-underline-offset:.18em;padding:.45rem .1rem}
+#browse{display:flex;align-items:center;gap:.45rem;margin-top:.7rem}
+#browse::before{content:"";width:.5rem;height:.5rem;display:inline-block;border-right:2px solid;border-bottom:2px solid;transform:rotate(-45deg)}
+#browse[aria-expanded="true"]::before{transform:rotate(45deg)}
+.rows{list-style:none;padding:0;margin:.7rem 0 0}
+.rows li+li{border-top:1px solid #dbe3db}
+.rows button{border:0;border-radius:.2rem;display:flex;align-items:center;justify-content:space-between;gap:.8rem;text-align:left;width:100%;padding:.65rem .2rem}
+.code{font-size:.83rem;font-weight:450;color:#4b6054;font-variant-numeric:tabular-nums;white-space:nowrap}
+#message{margin:.8rem 0 0;color:#345347}
+#message:empty{margin:0}
+#picked{font-size:1.25rem;font-weight:650}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.5rem .9rem}
+dt{color:#455e51}
+dd{margin:0}
+[hidden]{display:none!important}
+@container(max-width:12em){.rows button{display:grid;gap:.15rem}.search{flex-wrap:wrap}.search input{flex:1 1 100%}}
+@media(max-width:25rem){dl{display:block}dd{margin-bottom:.55rem}.scope{padding:.8rem 1rem}.panel{padding:1rem}#browse{margin-top:.4rem}}
+</style>
+</head>
+<body>
+<header><div class="bar"><span class="brand">LITEfile</span><span class="practice">Offline practice</span></div></header>
+<main>
+<details id="settings"><summary>Compare practice panels</summary><div class="settings">
+<label for="mode">Finder layout</label><select id="mode"><option value="compact">Compact panel</option><option value="open">Open finder</option></select>
+<label for="fixture">Fictional case</label><select id="fixture"></select>
+<p id="classification"></p>
+</div></details>
+<article class="card">
+<div class="scope"><span class="eyebrow">Confirmed court</span><strong id="court"></strong><span class="case" id="case"></span></div>
+<section id="finder" class="panel" aria-labelledby="question">
+<h1 id="question">What are you filing?</h1>
+<label for="query">Search filing types</label>
+<div class="search"><input id="query" type="text" placeholder="Type a name or code" autocomplete="off" spellcheck="false"><button id="clear" aria-label="Clear search" hidden>Clear</button></div>
+<div id="samples"><h2>Sample options</h2><div class="chips" id="chips"></div></div>
+<button class="link" id="browse" aria-controls="rows" aria-expanded="false">Browse all filing types</button>
+<div id="message" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="matches" hidden><ul class="rows" id="rows" aria-label="Filing types"></ul></div>
+</section>
+<section id="review" class="panel" aria-labelledby="reviewHeading" hidden>
+<h1 id="reviewHeading" tabindex="-1">Review your choice</h1>
+<p id="picked"></p><dl><dt>Filing code</dt><dd id="pickedCode"></dd><dt>Category</dt><dd id="pickedCategory"></dd><dt>Case type</dt><dd id="pickedType"></dd></dl>
+<button id="back">Return to filing types</button>
+</section>
+</article>
+</main>
+<script type="application/json" id="data">
+[
+  {
+    "court": "Paper Birch Demo Court",
+    "caseName": "Cedar",
+    "category": "Family examples",
+    "caseType": "Example record request",
+    "stage": "Subsequent",
+    "path": "birchExisting",
+    "rows": [
+      {
+        "code": "7001",
+        "name": "Affidavit"
+      },
+      {
+        "code": "7002",
+        "name": "Agreement"
+      },
+      {
+        "code": "7003",
+        "name": "Answer"
+      },
+      {
+        "code": "7004",
+        "name": "Appearance"
+      },
+      {
+        "code": "7005",
+        "name": "Appearance (Limited Scope)"
+      },
+      {
+        "code": "7006",
+        "name": "Appearance (No Fee)"
+      },
+      {
+        "code": "7007",
+        "name": "Appearance (Special)"
+      },
+      {
+        "code": "7008",
+        "name": "Appearance (Remote)"
+      },
+      {
+        "code": "7009",
+        "name": "Motion"
+      },
+      {
+        "code": "7010",
+        "name": "Practice document 001"
+      },
+      {
+        "code": "7011",
+        "name": "Practice document 002"
+      },
+      {
+        "code": "7012",
+        "name": "Practice document 003"
+      },
+      {
+        "code": "7013",
+        "name": "Practice document 004"
+      },
+      {
+        "code": "7014",
+        "name": "Practice document 005"
+      },
+      {
+        "code": "7015",
+        "name": "Practice document 006"
+      },
+      {
+        "code": "7016",
+        "name": "Practice document 007"
+      },
+      {
+        "code": "7017",
+        "name": "Practice document 008"
+      },
+      {
+        "code": "7018",
+        "name": "Practice document 009"
+      },
+      {
+        "code": "7019",
+        "name": "Practice document 010"
+      },
+      {
+        "code": "7020",
+        "name": "Practice document 011"
+      },
+      {
+        "code": "7021",
+        "name": "Practice document 012"
+      },
+      {
+        "code": "7022",
+        "name": "Practice document 013"
+      },
+      {
+        "code": "7023",
+        "name": "Practice document 014"
+      },
+      {
+        "code": "7024",
+        "name": "Practice document 015"
+      },
+      {
+        "code": "7025",
+        "name": "Practice document 016"
+      },
+      {
+        "code": "7026",
+        "name": "Practice document 017"
+      },
+      {
+        "code": "7027",
+        "name": "Practice document 018"
+      },
+      {
+        "code": "7028",
+        "name": "Practice document 019"
+      },
+      {
+        "code": "7029",
+        "name": "Practice document 020"
+      },
+      {
+        "code": "7030",
+        "name": "Practice document 021"
+      },
+      {
+        "code": "7031",
+        "name": "Practice document 022"
+      },
+      {
+        "code": "7032",
+        "name": "Practice document 023"
+      },
+      {
+        "code": "7033",
+        "name": "Practice document 024"
+      },
+      {
+        "code": "7034",
+        "name": "Practice document 025"
+      },
+      {
+        "code": "7035",
+        "name": "Practice document 026"
+      },
+      {
+        "code": "7036",
+        "name": "Practice document 027"
+      },
+      {
+        "code": "7037",
+        "name": "Practice document 028"
+      },
+      {
+        "code": "7038",
+        "name": "Practice document 029"
+      },
+      {
+        "code": "7039",
+        "name": "Practice document 030"
+      },
+      {
+        "code": "7040",
+        "name": "Practice document 031"
+      },
+      {
+        "code": "7041",
+        "name": "Practice document 032"
+      },
+      {
+        "code": "7042",
+        "name": "Practice document 033"
+      },
+      {
+        "code": "7043",
+        "name": "Practice document 034"
+      },
+      {
+        "code": "7044",
+        "name": "Practice document 035"
+      },
+      {
+        "code": "7045",
+        "name": "Practice document 036"
+      },
+      {
+        "code": "7046",
+        "name": "Practice document 037"
+      },
+      {
+        "code": "7047",
+        "name": "Practice document 038"
+      },
+      {
+        "code": "7048",
+        "name": "Practice document 039"
+      },
+      {
+        "code": "7049",
+        "name": "Practice document 040"
+      },
+      {
+        "code": "7050",
+        "name": "Practice document 041"
+      },
+      {
+        "code": "7051",
+        "name": "Practice document 042"
+      },
+      {
+        "code": "7052",
+        "name": "Practice document 043"
+      },
+      {
+        "code": "7053",
+        "name": "Practice document 044"
+      },
+      {
+        "code": "7054",
+        "name": "Practice document 045"
+      },
+      {
+        "code": "7055",
+        "name": "Practice document 046"
+      },
+      {
+        "code": "7056",
+        "name": "Practice document 047"
+      },
+      {
+        "code": "7057",
+        "name": "Practice document 048"
+      },
+      {
+        "code": "7058",
+        "name": "Practice document 049"
+      },
+      {
+        "code": "7059",
+        "name": "Practice document 050"
+      },
+      {
+        "code": "7060",
+        "name": "Practice document 051"
+      },
+      {
+        "code": "7061",
+        "name": "Practice document 052"
+      },
+      {
+        "code": "7062",
+        "name": "Practice document 053"
+      },
+      {
+        "code": "7063",
+        "name": "Practice document 054"
+      },
+      {
+        "code": "7064",
+        "name": "Practice document 055"
+      },
+      {
+        "code": "7065",
+        "name": "Practice document 056"
+      },
+      {
+        "code": "7066",
+        "name": "Practice document 057"
+      },
+      {
+        "code": "7067",
+        "name": "Practice document 058"
+      },
+      {
+        "code": "7068",
+        "name": "Practice document 059"
+      },
+      {
+        "code": "7069",
+        "name": "Practice document 060"
+      },
+      {
+        "code": "7070",
+        "name": "Practice document 061"
+      },
+      {
+        "code": "7071",
+        "name": "Practice document 062"
+      },
+      {
+        "code": "7072",
+        "name": "Practice document 063"
+      },
+      {
+        "code": "7073",
+        "name": "Practice document 064"
+      },
+      {
+        "code": "7074",
+        "name": "Practice document 065"
+      },
+      {
+        "code": "7075",
+        "name": "Practice document 066"
+      },
+      {
+        "code": "7076",
+        "name": "Practice document 067"
+      },
+      {
+        "code": "7077",
+        "name": "Practice document 068"
+      },
+      {
+        "code": "7078",
+        "name": "Practice document 069"
+      },
+      {
+        "code": "7079",
+        "name": "Practice document 070"
+      },
+      {
+        "code": "7080",
+        "name": "Practice document 071"
+      },
+      {
+        "code": "7081",
+        "name": "Practice document 072"
+      },
+      {
+        "code": "7082",
+        "name": "Practice document 073"
+      },
+      {
+        "code": "7083",
+        "name": "Practice document 074"
+      },
+      {
+        "code": "7084",
+        "name": "Practice document 075"
+      },
+      {
+        "code": "7085",
+        "name": "Practice document 076"
+      },
+      {
+        "code": "7086",
+        "name": "Practice document 077"
+      },
+      {
+        "code": "7087",
+        "name": "Practice document 078"
+      },
+      {
+        "code": "7088",
+        "name": "Practice document 079"
+      },
+      {
+        "code": "7089",
+        "name": "Practice document 080"
+      },
+      {
+        "code": "7090",
+        "name": "Practice document 081"
+      },
+      {
+        "code": "7091",
+        "name": "Practice document 082"
+      }
+    ],
+    "samples": [
+      "7003",
+      "7004",
+      "7009"
+    ]
+  },
+  {
+    "court": "Silver Willow Demo Court",
+    "caseName": "Willow",
+    "category": "Family examples",
+    "caseType": "Example record request",
+    "stage": "Subsequent",
+    "path": "willowExisting",
+    "rows": [
+      {
+        "code": "8001",
+        "name": "Affidavit"
+      },
+      {
+        "code": "8002",
+        "name": "Agreement"
+      },
+      {
+        "code": "8003",
+        "name": "Answer"
+      },
+      {
+        "code": "8004",
+        "name": "Answer (Revised)"
+      },
+      {
+        "code": "8005",
+        "name": "Appearance"
+      },
+      {
+        "code": "8006",
+        "name": "Motion"
+      },
+      {
+        "code": "8007",
+        "name": "Practice document 001"
+      },
+      {
+        "code": "8008",
+        "name": "Practice document 002"
+      },
+      {
+        "code": "8009",
+        "name": "Practice document 003"
+      },
+      {
+        "code": "8010",
+        "name": "Practice document 004"
+      },
+      {
+        "code": "8011",
+        "name": "Practice document 005"
+      },
+      {
+        "code": "8012",
+        "name": "Practice document 006"
+      },
+      {
+        "code": "8013",
+        "name": "Practice document 007"
+      },
+      {
+        "code": "8014",
+        "name": "Practice document 008"
+      },
+      {
+        "code": "8015",
+        "name": "Practice document 009"
+      },
+      {
+        "code": "8016",
+        "name": "Practice document 010"
+      },
+      {
+        "code": "8017",
+        "name": "Practice document 011"
+      },
+      {
+        "code": "8018",
+        "name": "Practice document 012"
+      },
+      {
+        "code": "8019",
+        "name": "Practice document 013"
+      },
+      {
+        "code": "8020",
+        "name": "Practice document 014"
+      },
+      {
+        "code": "8021",
+        "name": "Practice document 015"
+      },
+      {
+        "code": "8022",
+        "name": "Practice document 016"
+      },
+      {
+        "code": "8023",
+        "name": "Practice document 017"
+      },
+      {
+        "code": "8024",
+        "name": "Practice document 018"
+      },
+      {
+        "code": "8025",
+        "name": "Practice document 019"
+      },
+      {
+        "code": "8026",
+        "name": "Practice document 020"
+      },
+      {
+        "code": "8027",
+        "name": "Practice document 021"
+      },
+      {
+        "code": "8028",
+        "name": "Practice document 022"
+      },
+      {
+        "code": "8029",
+        "name": "Practice document 023"
+      },
+      {
+        "code": "8030",
+        "name": "Practice document 024"
+      },
+      {
+        "code": "8031",
+        "name": "Practice document 025"
+      },
+      {
+        "code": "8032",
+        "name": "Practice document 026"
+      },
+      {
+        "code": "8033",
+        "name": "Practice document 027"
+      },
+      {
+        "code": "8034",
+        "name": "Practice document 028"
+      },
+      {
+        "code": "8035",
+        "name": "Practice document 029"
+      },
+      {
+        "code": "8036",
+        "name": "Practice document 030"
+      },
+      {
+        "code": "8037",
+        "name": "Practice document 031"
+      },
+      {
+        "code": "8038",
+        "name": "Practice document 032"
+      },
+      {
+        "code": "8039",
+        "name": "Practice document 033"
+      },
+      {
+        "code": "8040",
+        "name": "Practice document 034"
+      },
+      {
+        "code": "8041",
+        "name": "Practice document 035"
+      },
+      {
+        "code": "8042",
+        "name": "Practice document 036"
+      },
+      {
+        "code": "8043",
+        "name": "Practice document 037"
+      },
+      {
+        "code": "8044",
+        "name": "Practice document 038"
+      },
+      {
+        "code": "8045",
+        "name": "Practice document 039"
+      },
+      {
+        "code": "8046",
+        "name": "Practice document 040"
+      },
+      {
+        "code": "8047",
+        "name": "Practice document 041"
+      },
+      {
+        "code": "8048",
+        "name": "Practice document 042"
+      },
+      {
+        "code": "8049",
+        "name": "Practice document 043"
+      },
+      {
+        "code": "8050",
+        "name": "Practice document 044"
+      },
+      {
+        "code": "8051",
+        "name": "Practice document 045"
+      },
+      {
+        "code": "8052",
+        "name": "Practice document 046"
+      },
+      {
+        "code": "8053",
+        "name": "Practice document 047"
+      },
+      {
+        "code": "8054",
+        "name": "Practice document 048"
+      },
+      {
+        "code": "8055",
+        "name": "Practice document 049"
+      },
+      {
+        "code": "8056",
+        "name": "Practice document 050"
+      },
+      {
+        "code": "8057",
+        "name": "Practice document 051"
+      },
+      {
+        "code": "8058",
+        "name": "Practice document 052"
+      },
+      {
+        "code": "8059",
+        "name": "Practice document 053"
+      },
+      {
+        "code": "8060",
+        "name": "Practice document 054"
+      },
+      {
+        "code": "8061",
+        "name": "Practice document 055"
+      },
+      {
+        "code": "8062",
+        "name": "Practice document 056"
+      },
+      {
+        "code": "8063",
+        "name": "Practice document 057"
+      },
+      {
+        "code": "8064",
+        "name": "Practice document 058"
+      },
+      {
+        "code": "8065",
+        "name": "Practice document 059"
+      },
+      {
+        "code": "8066",
+        "name": "Practice document 060"
+      },
+      {
+        "code": "8067",
+        "name": "Practice document 061"
+      },
+      {
+        "code": "8068",
+        "name": "Practice document 062"
+      },
+      {
+        "code": "8069",
+        "name": "Practice document 063"
+      },
+      {
+        "code": "8070",
+        "name": "Practice document 064"
+      },
+      {
+        "code": "8071",
+        "name": "Practice document 065"
+      },
+      {
+        "code": "8072",
+        "name": "Practice document 066"
+      },
+      {
+        "code": "8073",
+        "name": "Practice document 067"
+      },
+      {
+        "code": "8074",
+        "name": "Practice document 068"
+      },
+      {
+        "code": "8075",
+        "name": "Practice document 069"
+      },
+      {
+        "code": "8076",
+        "name": "Practice document 070"
+      },
+      {
+        "code": "8077",
+        "name": "Practice document 071"
+      },
+      {
+        "code": "8078",
+        "name": "Practice document 072"
+      },
+      {
+        "code": "8079",
+        "name": "Practice document 073"
+      },
+      {
+        "code": "8080",
+        "name": "Practice document 074"
+      },
+      {
+        "code": "8081",
+        "name": "Practice document 075"
+      },
+      {
+        "code": "8082",
+        "name": "Practice document 076"
+      },
+      {
+        "code": "8083",
+        "name": "Practice document 077"
+      },
+      {
+        "code": "8084",
+        "name": "Practice document 078"
+      },
+      {
+        "code": "8085",
+        "name": "Practice document 079"
+      },
+      {
+        "code": "8086",
+        "name": "Practice document 080"
+      },
+      {
+        "code": "8087",
+        "name": "Practice document 081"
+      },
+      {
+        "code": "8088",
+        "name": "Practice document 082"
+      },
+      {
+        "code": "8089",
+        "name": "Practice document 083"
+      },
+      {
+        "code": "8090",
+        "name": "Practice document 084"
+      },
+      {
+        "code": "8091",
+        "name": "Practice document 085"
+      },
+      {
+        "code": "8092",
+        "name": "Practice document 086"
+      },
+      {
+        "code": "8093",
+        "name": "Practice document 087"
+      },
+      {
+        "code": "8094",
+        "name": "Practice document 088"
+      },
+      {
+        "code": "8095",
+        "name": "Practice document 089"
+      },
+      {
+        "code": "8096",
+        "name": "Practice document 090"
+      },
+      {
+        "code": "8097",
+        "name": "Practice document 091"
+      },
+      {
+        "code": "8098",
+        "name": "Practice document 092"
+      },
+      {
+        "code": "8099",
+        "name": "Practice document 093"
+      },
+      {
+        "code": "8100",
+        "name": "Practice document 094"
+      },
+      {
+        "code": "8101",
+        "name": "Practice document 095"
+      },
+      {
+        "code": "8102",
+        "name": "Practice document 096"
+      },
+      {
+        "code": "8103",
+        "name": "Practice document 097"
+      },
+      {
+        "code": "8104",
+        "name": "Practice document 098"
+      },
+      {
+        "code": "8105",
+        "name": "Practice document 099"
+      },
+      {
+        "code": "8106",
+        "name": "Practice document 100"
+      },
+      {
+        "code": "8107",
+        "name": "Practice document 101"
+      },
+      {
+        "code": "8108",
+        "name": "Practice document 102"
+      },
+      {
+        "code": "8109",
+        "name": "Practice document 103"
+      },
+      {
+        "code": "8110",
+        "name": "Practice document 104"
+      },
+      {
+        "code": "8111",
+        "name": "Practice document 105"
+      },
+      {
+        "code": "8112",
+        "name": "Practice document 106"
+      },
+      {
+        "code": "8113",
+        "name": "Practice document 107"
+      },
+      {
+        "code": "8114",
+        "name": "Practice document 108"
+      },
+      {
+        "code": "8115",
+        "name": "Practice document 109"
+      },
+      {
+        "code": "8116",
+        "name": "Practice document 110"
+      },
+      {
+        "code": "8117",
+        "name": "Practice document 111"
+      },
+      {
+        "code": "8118",
+        "name": "Practice document 112"
+      },
+      {
+        "code": "8119",
+        "name": "Practice document 113"
+      },
+      {
+        "code": "8120",
+        "name": "Practice document 114"
+      },
+      {
+        "code": "8121",
+        "name": "Practice document 115"
+      },
+      {
+        "code": "8122",
+        "name": "Practice document 116"
+      },
+      {
+        "code": "8123",
+        "name": "Practice document 117"
+      },
+      {
+        "code": "8124",
+        "name": "Practice document 118"
+      },
+      {
+        "code": "8125",
+        "name": "Practice document 119"
+      },
+      {
+        "code": "8126",
+        "name": "Practice document 120"
+      },
+      {
+        "code": "8127",
+        "name": "Practice document 121"
+      },
+      {
+        "code": "8128",
+        "name": "Practice document 122"
+      },
+      {
+        "code": "8129",
+        "name": "Practice document 123"
+      },
+      {
+        "code": "8130",
+        "name": "Practice document 124"
+      },
+      {
+        "code": "8131",
+        "name": "Practice document 125"
+      },
+      {
+        "code": "8132",
+        "name": "Practice document 126"
+      },
+      {
+        "code": "8133",
+        "name": "Practice document 127"
+      },
+      {
+        "code": "8134",
+        "name": "Practice document 128"
+      },
+      {
+        "code": "8135",
+        "name": "Practice document 129"
+      },
+      {
+        "code": "8136",
+        "name": "Practice document 130"
+      },
+      {
+        "code": "8137",
+        "name": "Practice document 131"
+      },
+      {
+        "code": "8138",
+        "name": "Practice document 132"
+      },
+      {
+        "code": "8139",
+        "name": "Practice document 133"
+      },
+      {
+        "code": "8140",
+        "name": "Practice document 134"
+      },
+      {
+        "code": "8141",
+        "name": "Practice document 135"
+      },
+      {
+        "code": "8142",
+        "name": "Practice document 136"
+      },
+      {
+        "code": "8143",
+        "name": "Practice document 137"
+      },
+      {
+        "code": "8144",
+        "name": "Practice document 138"
+      },
+      {
+        "code": "8145",
+        "name": "Practice document 139"
+      },
+      {
+        "code": "8146",
+        "name": "Practice document 140"
+      },
+      {
+        "code": "8147",
+        "name": "Practice document 141"
+      },
+      {
+        "code": "8148",
+        "name": "Practice document 142"
+      }
+    ],
+    "samples": [
+      "8003",
+      "8005",
+      "8006"
+    ]
+  },
+  {
+    "court": "Paper Birch Demo Court",
+    "caseName": "Birch",
+    "category": "Claims examples",
+    "caseType": "Example claim",
+    "stage": "Initial",
+    "path": "birchNew",
+    "rows": [
+      {
+        "code": "9001",
+        "name": "Affidavit"
+      },
+      {
+        "code": "9002",
+        "name": "Amended Complaint"
+      },
+      {
+        "code": "9003",
+        "name": "Appearance"
+      },
+      {
+        "code": "9004",
+        "name": "Complaint"
+      },
+      {
+        "code": "9005",
+        "name": "Motion"
+      },
+      {
+        "code": "9006",
+        "name": "Practice document 001"
+      },
+      {
+        "code": "9007",
+        "name": "Practice document 002"
+      },
+      {
+        "code": "9008",
+        "name": "Practice document 003"
+      },
+      {
+        "code": "9009",
+        "name": "Practice document 004"
+      },
+      {
+        "code": "9010",
+        "name": "Practice document 005"
+      },
+      {
+        "code": "9011",
+        "name": "Practice document 006"
+      },
+      {
+        "code": "9012",
+        "name": "Practice document 007"
+      },
+      {
+        "code": "9013",
+        "name": "Practice document 008"
+      },
+      {
+        "code": "9014",
+        "name": "Practice document 009"
+      },
+      {
+        "code": "9015",
+        "name": "Practice document 010"
+      },
+      {
+        "code": "9016",
+        "name": "Practice document 011"
+      },
+      {
+        "code": "9017",
+        "name": "Practice document 012"
+      },
+      {
+        "code": "9018",
+        "name": "Practice document 013"
+      },
+      {
+        "code": "9019",
+        "name": "Practice document 014"
+      },
+      {
+        "code": "9020",
+        "name": "Practice document 015"
+      },
+      {
+        "code": "9021",
+        "name": "Practice document 016"
+      },
+      {
+        "code": "9022",
+        "name": "Practice document 017"
+      },
+      {
+        "code": "9023",
+        "name": "Practice document 018"
+      },
+      {
+        "code": "9024",
+        "name": "Practice document 019"
+      },
+      {
+        "code": "9025",
+        "name": "Practice document 020"
+      }
+    ],
+    "samples": [
+      "9004",
+      "9003",
+      "9005"
+    ]
+  },
+  {
+    "court": "Silver Willow Demo Court",
+    "caseName": "Maple",
+    "category": "Claims examples",
+    "caseType": "Example claim",
+    "stage": "Initial",
+    "path": "willowNew",
+    "rows": [
+      {
+        "code": "10001",
+        "name": "Affidavit"
+      },
+      {
+        "code": "10002",
+        "name": "Amended Complaint"
+      },
+      {
+        "code": "10003",
+        "name": "Appearance"
+      },
+      {
+        "code": "10004",
+        "name": "Complaint"
+      },
+      {
+        "code": "10005",
+        "name": "Motion"
+      },
+      {
+        "code": "10006",
+        "name": "Practice document 001"
+      },
+      {
+        "code": "10007",
+        "name": "Practice document 002"
+      },
+      {
+        "code": "10008",
+        "name": "Practice document 003"
+      },
+      {
+        "code": "10009",
+        "name": "Practice document 004"
+      },
+      {
+        "code": "10010",
+        "name": "Practice document 005"
+      },
+      {
+        "code": "10011",
+        "name": "Practice document 006"
+      },
+      {
+        "code": "10012",
+        "name": "Practice document 007"
+      },
+      {
+        "code": "10013",
+        "name": "Practice document 008"
+      },
+      {
+        "code": "10014",
+        "name": "Practice document 009"
+      },
+      {
+        "code": "10015",
+        "name": "Practice document 010"
+      },
+      {
+        "code": "10016",
+        "name": "Practice document 011"
+      },
+      {
+        "code": "10017",
+        "name": "Practice document 012"
+      },
+      {
+        "code": "10018",
+        "name": "Practice document 013"
+      },
+      {
+        "code": "10019",
+        "name": "Practice document 014"
+      },
+      {
+        "code": "10020",
+        "name": "Practice document 015"
+      },
+      {
+        "code": "10021",
+        "name": "Practice document 016"
+      },
+      {
+        "code": "10022",
+        "name": "Practice document 017"
+      },
+      {
+        "code": "10023",
+        "name": "Practice document 018"
+      },
+      {
+        "code": "10024",
+        "name": "Practice document 019"
+      },
+      {
+        "code": "10025",
+        "name": "Practice document 020"
+      },
+      {
+        "code": "10026",
+        "name": "Practice document 021"
+      },
+      {
+        "code": "10027",
+        "name": "Practice document 022"
+      },
+      {
+        "code": "10028",
+        "name": "Practice document 023"
+      },
+      {
+        "code": "10029",
+        "name": "Practice document 024"
+      },
+      {
+        "code": "10030",
+        "name": "Practice document 025"
+      },
+      {
+        "code": "10031",
+        "name": "Practice document 026"
+      },
+      {
+        "code": "10032",
+        "name": "Practice document 027"
+      },
+      {
+        "code": "10033",
+        "name": "Practice document 028"
+      }
+    ],
+    "samples": [
+      "10004",
+      "10003",
+      "10005"
+    ]
+  }
+]
+</script>
+<script>
+"use strict";
+const cases = JSON.parse(document.querySelector("#data").textContent);
+const el = id => document.getElementById(id);
+const entry = history.state;
+let scope = cases.find(item => item.path === entry?.casePath) || cases[0];
+let lastRenderedScope = scope;
+let browsing = false;
+let family = "";
+let choice = null;
+let returnTarget = "";
+let sequence = 0;
+for (const item of cases) {
+  el("fixture").add(new Option(item.caseName + " · " + item.court + " · " + item.stage, item.path));
+}
+el("fixture").value = scope.path;
+el("mode").value = entry?.mode === "open" ? "open" : "compact";
+function entryState() {
+  return {casePath: scope.path, mode: el("mode").value};
+}
+history.replaceState(entryState(), "");
+function button(text, action) {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.textContent = text;
+  node.addEventListener("click", action);
+  return node;
+}
+function filteredFamily(label) {
+  return scope.rows.filter(row => row.name === label || row.name.startsWith(label + " ") || row.name.startsWith(label + "/"));
+}
+function selectCode(path, code, origin) {
+  const row = scope.path === path && scope.rows.find(item => item.code === code);
+  if (!row) return;
+  choice = {path, row, visit: ++sequence};
+  returnTarget = origin;
+  history.pushState({...entryState(), visit: choice.visit}, "");
+  showReview();
+}
+function showReview() {
+  el("settings").hidden = true;
+  el("finder").hidden = true;
+  el("review").hidden = false;
+  el("picked").textContent = choice.row.name;
+  el("pickedCode").textContent = choice.row.code;
+  el("pickedCategory").textContent = scope.category;
+  el("pickedType").textContent = scope.caseType;
+  el("reviewHeading").focus();
+}
+function render() {
+  const compact = el("mode").value === "compact";
+  const query = el("query").value.trim().toLowerCase();
+  const path = scope.path;
+  const showSamples = compact && !query && !browsing && !family;
+  el("court").textContent = scope.court + ", Illinois";
+  el("case").textContent = "Practice case " + scope.caseName + " · " + scope.stage + " filing";
+  el("classification").textContent = scope.category + " · " + scope.caseType;
+  el("clear").hidden = !el("query").value;
+  el("samples").hidden = !showSamples;
+  el("chips").replaceChildren();
+  if (showSamples) {
+    for (const code of scope.samples) {
+      const anchor = scope.rows.find(row => row.code === code);
+      if (!anchor) continue;
+      const label = anchor.name;
+      const rows = filteredFamily(label);
+      if (!rows.length) continue;
+      const multiple = rows.length > 1;
+      const id = "sample-" + label;
+      const chip = button(multiple ? label + " options" : label, () => {
+        if (multiple) {
+          choice = null;
+          family = label;
+          render();
+          el("rows").querySelector("button").focus();
+        } else {
+          selectCode(path, anchor.code, id);
+        }
+      });
+      chip.id = id;
+      el("chips").append(chip);
+    }
+  }
+  const expanded = !compact || Boolean(query || browsing || family);
+  el("browse").hidden = !compact;
+  el("browse").textContent = family ? "Back to sample options" : browsing ? "Hide all filing types" : "Browse all filing types";
+  el("browse").setAttribute("aria-expanded", String(Boolean(browsing || family)));
+  el("matches").hidden = !expanded;
+  el("rows").replaceChildren();
+  const scopeChanged = scope !== lastRenderedScope;
+  const statusScope = scopeChanged ? scope.court + ", " + scope.stage.toLowerCase() + " filing" : scope.court;
+  let message = scopeChanged ? statusScope + ". " : "";
+  if (expanded) {
+    const matches = family ? filteredFamily(family) : scope.rows.filter(row => row.name.toLowerCase().includes(query) || row.code === query);
+    if (!matches.length) {
+      message = "No filing types match in " + statusScope + ". Try another name or clear your search.";
+    } else if (family) {
+      message = scope.category + " · " + scope.caseType + ". Choose the exact filing type (" + matches.length + " options).";
+    } else {
+      message += matches.length + (matches.length === 1 ? " filing type" : " filing types") + (query ? " matching your search." : " in this case.");
+    }
+    for (const row of matches) {
+      const id = "code-" + row.code;
+      const node = button(row.name, () => selectCode(path, row.code, id));
+      node.id = id;
+      const badge = document.createElement("span");
+      badge.className = "code";
+      badge.textContent = row.code;
+      node.append(badge);
+      const li = document.createElement("li");
+      li.append(node);
+      el("rows").append(li);
+    }
+  }
+  el("message").textContent = message.trimEnd();
+  lastRenderedScope = scope;
+}
+function updateSearch() {
+  choice = null;
+  browsing = false;
+  family = "";
+  render();
+}
+function changeSetup() {
+  returnTarget = "";
+  history.replaceState(entryState(), "");
+  updateSearch();
+}
+el("query").addEventListener("input", updateSearch);
+el("clear").addEventListener("click", () => {
+  el("query").value = "";
+  updateSearch();
+  el("query").focus();
+});
+el("browse").addEventListener("click", () => {
+  choice = null;
+  el("query").value = "";
+  browsing = !family && !browsing;
+  family = "";
+  render();
+  el("browse").focus();
+});
+el("fixture").addEventListener("change", () => {
+  scope = cases.find(item => item.path === el("fixture").value);
+  changeSetup();
+});
+el("mode").addEventListener("change", changeSetup);
+el("back").addEventListener("click", () => history.back());
+window.addEventListener("popstate", event => {
+  if (choice && event.state?.visit === choice.visit && choice.path === scope.path) {
+    showReview();
+    return;
+  }
+  history.replaceState(entryState(), "");
+  el("settings").hidden = false;
+  el("review").hidden = true;
+  el("finder").hidden = false;
+  render();
+  (el(returnTarget) || el("query")).focus();
+});
+function revealKeyboardFocus() {
+  const active = document.activeElement;
+  if (active && active !== document.body && active.matches(":focus-visible")) {
+    active.scrollIntoView({block: "nearest"});
+  }
+}
+document.addEventListener("focusin", revealKeyboardFocus);
+// Enlargement or rotation can move the focused result out of the viewport.
+new ResizeObserver(revealKeyboardFocus).observe(document.querySelector(".card"));
+render();
+</script>
+</body>
+</html>
