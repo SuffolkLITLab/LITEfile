@@ -98,3 +98,17 @@ def test_launcher_starts_web_without_localstack(tmp_path, docker_failure):
     assert ("docker " not in commands) == (docker_failure == "disabled")
     assert ("Cannot reach the Docker daemon" in result.stdout) == (docker_failure == "daemon")
     assert ("could not start LocalStack" in result.stdout) == (docker_failure == "compose-up")
+
+
+@pytest.mark.parametrize("args", [("--host",), ("--port",), ("-p", "--no-docker")])
+def test_launcher_reports_missing_option_value(args):
+    result = subprocess.run(
+        ["bash", str(APP_DIR.parent / "run_all.sh"), *args],
+        env={"PATH": os.defpath},
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 2
+    assert f"{args[0]} requires a value." in result.stderr

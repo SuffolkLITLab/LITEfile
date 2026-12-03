@@ -81,10 +81,18 @@ show_help() {
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --host)
+            if [[ -z "${2:-}" || "$2" == -* ]]; then
+                printf '%s requires a value.\n' "$1" >&2
+                exit 2
+            fi
             HOST="$2"
             shift 2
             ;;
         --port|-p)
+            if [[ -z "${2:-}" || "$2" == -* ]]; then
+                printf '%s requires a value.\n' "$1" >&2
+                exit 2
+            fi
             PORT="$2"
             shift 2
             ;;
