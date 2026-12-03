@@ -73,7 +73,7 @@ show_help() {
     echo -e "${BOLD}Examples:${NC}"
     echo "  ./run_all.sh"
     echo "  ./run_all.sh --port 8080"
-    echo "  ./run_all.sh --no-docker --no-worker"
+    echo "  ./run_all.sh --no-docker --no-worker --no-code-index  # sign-in page only"
     echo "  ./run_all.sh --no-code-index"
 }
 
@@ -81,10 +81,18 @@ show_help() {
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --host)
+            if [[ -z "${2:-}" || "$2" == -* ]]; then
+                printf '%s requires a value.\n' "$1" >&2
+                exit 2
+            fi
             HOST="$2"
             shift 2
             ;;
         --port|-p)
+            if [[ -z "${2:-}" || "$2" == -* ]]; then
+                printf '%s requires a value.\n' "$1" >&2
+                exit 2
+            fi
             PORT="$2"
             shift 2
             ;;
@@ -145,8 +153,7 @@ ensure_uv() {
     done
 
     log_warn "'uv' not found in PATH. Attempting to install via official script..."
-    if command -v curl >/dev/null 2>&1; then
-        curl -LsSf https://astral.sh/uv/install.sh | sh
+    if command -v curl >/dev/null 2>&1 && curl -LsSf https://astral.sh/uv/install.sh | sh; then
         export PATH="$HOME/.local/bin:$PATH"
         if command -v uv >/dev/null 2>&1; then
             log_success "'uv' installed successfully."
@@ -160,12 +167,13 @@ ensure_uv() {
 }
 
 ensure_uv
+log_info "Using $(uv --version) on $(uname -s) $(uname -m). LITEfile requires Python 3.12 or newer."
 
 # 2. Check / initialize environment file (.env)
 if [ ! -f "$APP_DIR/.env" ]; then
     if [ -f "$APP_DIR/.env.example" ]; then
         log_info "No efile_app/.env found. Creating one from efile_app/.env.example..."
-        cp "$APP_DIR/.env.example" "$APP_DIR/.env"
+        cp -n "$APP_DIR/.env.example" "$APP_DIR/.env"
         log_success "Created efile_app/.env"
     else
         log_warn "Neither efile_app/.env nor efile_app/.env.example found."
@@ -174,55 +182,85 @@ fi
 
 # 3. Create / sync local .venv
 if [ "$SKIP_SYNC" = false ]; then
-    log_info "Synchronizing dependencies and virtual environment (uv sync --group dev)..."
-    uv --directory "$APP_DIR" sync --group dev
+    log_info "Synchronizing dependencies in efile_app (uv sync --locked --group dev)..."
+    if ! uv --directory "$APP_DIR" sync --locked --group dev; then
+        log_error "Dependency install failed in efile_app. See the uv error above."
+        log_error "For Python or wheel compatibility errors, retry with UV_PYTHON=3.12 set in your shell."
+        exit 1
+    fi
     log_success "Virtual environment ready at efile_app/.venv"
 fi
+
+if ! PYTHON_VERSION=$(uv --directory "$APP_DIR" run --no-sync python --version); then
+    log_error "Could not run Python in efile_app. Rerun without --skip-sync to set up the environment."
+    exit 1
+fi
+log_info "Using $PYTHON_VERSION for Django."
 
 # 4. Optional LocalStack (S3 mock) startup via Docker
 LOCALSTACK_STARTED=false
 if [ "$START_LOCALSTACK" = true ]; then
-    if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+    if ! command -v docker >/dev/null 2>&1; then
+        log_warn "Docker CLI is unavailable. Skipping LocalStack."
+    elif ! docker compose version >/dev/null 2>&1; then
+        log_warn "Docker Compose is unavailable. Skipping LocalStack."
+    elif ! docker info >/dev/null 2>&1; then
+        log_warn "Cannot reach the Docker daemon. Start Docker Desktop to use LocalStack."
+    else
         log_info "Starting LocalStack (S3 mock) container..."
-        docker compose -f "$REPO_ROOT/compose.yml" up -d localstack
-        LOCALSTACK_STARTED=true
-        log_success "LocalStack is running on port 4566."
+        if docker compose -f "$REPO_ROOT/compose.yml" up -d localstack; then
+            LOCALSTACK_STARTED=true
+            log_success "LocalStack started on port 4566."
+        else
+            log_warn "Docker Compose could not start LocalStack. See the Docker error above."
+        fi
+    fi
 
-        # Ensure target S3 bucket exists in LocalStack
-        uv --directory "$APP_DIR" run python -c "
-import os, boto3
+    if [ "$LOCALSTACK_STARTED" = true ]; then
+        # Compose creates the default bucket. Also support a custom local bucket.
+        if ! uv --directory "$APP_DIR" run --no-sync python - <<'PY' 2>/dev/null; then
+import os
+from urllib.parse import urlsplit
+
+import boto3
+from botocore.config import Config
+from botocore.exceptions import ClientError
 from dotenv import load_dotenv
-load_dotenv('.env')
+
+load_dotenv('.env', override=False)
 endpoint = os.getenv('AWS_S3_ENDPOINT_URL', '')
 bucket = os.getenv('AWS_S3_BUCKET_NAME', '')
-if endpoint and ('localhost' in endpoint or '127.0.0.1' in endpoint or 'host.docker.internal' in endpoint) and bucket:
+url = urlsplit(endpoint)
+if (bucket and url.scheme == 'http' and url.hostname in ('localhost', '127.0.0.1', '::1')
+        and url.port == 4566 and url.username is None):
+    s3 = boto3.client(
+        's3',
+        endpoint_url=endpoint,
+        aws_access_key_id='test',
+        aws_secret_access_key='test',
+        region_name=os.getenv('AWS_S3_REGION_NAME', 'us-east-1'),
+        config=Config(proxies={}, connect_timeout=2, read_timeout=2, retries={'total_max_attempts': 2}),
+    )
     try:
-        s3 = boto3.client(
-            's3',
-            endpoint_url=endpoint,
-            aws_access_key_id=os.getenv('AWS_ACCESS_KEY_ID', 'test'),
-            aws_secret_access_key=os.getenv('AWS_SECRET_ACCESS_KEY', 'test'),
-            region_name=os.getenv('AWS_S3_REGION_NAME', 'us-east-1'),
-        )
-        try:
-            s3.head_bucket(Bucket=bucket)
-            print(f'LocalStack S3 bucket {bucket} exists')
-        except Exception:
-            s3.create_bucket(Bucket=bucket)
-            print(f'Created LocalStack S3 bucket: {bucket}')
-    except Exception as err:
-        print(f'LocalStack bucket check warning: {err}')
-" 2>/dev/null || true
+        s3.head_bucket(Bucket=bucket)
+    except ClientError:
+        s3.create_bucket(Bucket=bucket)
+PY
+            log_warn "Could not verify the LocalStack bucket. Check storage settings if uploads fail."
+        fi
     else
-        log_warn "Docker is not installed or daemon is not running. Skipping LocalStack."
-        log_warn "Document uploads require AWS S3 or LocalStack running on port 4566."
+        log_warn "Continuing with Django. Opening the sign-in page works without document storage."
     fi
 fi
 
 # 5. Run database migrations
 if [ "$SKIP_MIGRATE" = false ]; then
     log_info "Applying database migrations..."
-    uv --directory "$APP_DIR" run python manage.py migrate --noinput --fake-initial
+    if ! uv --directory "$APP_DIR" run --no-sync python manage.py migrate --noinput --fake-initial; then
+        log_error "Database migrations failed. See the Django error above."
+        log_error "For local SQLite, leave DATABASE_URL blank in efile_app/.env and unset any shell override."
+        exit 1
+    fi
     log_success "Database migrations up to date."
 fi
 
@@ -266,17 +304,18 @@ cleanup() {
     fi
 
     log_success "All local dev processes stopped."
-    exit 0
 }
 
-trap cleanup INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo ""
 echo -e "${BOLD}======================================================${NC}"
 echo -e "${BOLD}${GREEN} LITEfile local development environment is ready!${NC}"
 echo -e "${BOLD}======================================================${NC}"
 echo -e "  ${BOLD}Web application:${NC} http://${HOST}:${PORT}/"
-echo -e "  ${BOLD}Login page:${NC}      http://${HOST}:${PORT}/login"
+echo -e "  ${BOLD}Choose a state to sign in:${NC} http://${HOST}:${PORT}/choose-jurisdiction"
 echo -e "  ${BOLD}Staff portal:${NC}    http://${HOST}:${PORT}/staff-7c83f0a2/"
 if [ "$START_EXTRACTION_WORKER" = true ]; then
     echo -e "  ${BOLD}Extraction worker:${NC} ACTIVE (processing PDF lead documents)"
@@ -295,7 +334,7 @@ echo ""
 # 7. Start workers and web server
 if [ "$START_EXTRACTION_WORKER" = true ]; then
     log_info "Starting document extraction worker in background..."
-    PYTHONUNBUFFERED=1 uv --directory "$APP_DIR" run python manage.py process_document_extractions &
+    PYTHONUNBUFFERED=1 uv --directory "$APP_DIR" run --no-sync python manage.py process_document_extractions &
 fi
 
 if [ "$START_CODE_INDEX_WORKER" = true ]; then
@@ -305,12 +344,15 @@ if [ "$START_CODE_INDEX_WORKER" = true ]; then
         log_warn "Legacy code crawling is enabled: every refresh downloads and rebuilds the full catalog."
         CODE_INDEX_ARGS+=(--legacy-crawl)
     fi
-    PYTHONUNBUFFERED=1 uv --directory "$APP_DIR" run python manage.py refresh_filing_code_index "${CODE_INDEX_ARGS[@]}" &
+    PYTHONUNBUFFERED=1 uv --directory "$APP_DIR" run --no-sync python manage.py refresh_filing_code_index "${CODE_INDEX_ARGS[@]}" &
 fi
 
 log_info "Starting Django development server at http://${HOST}:${PORT}..."
-PYTHONUNBUFFERED=1 uv --directory "$APP_DIR" run python manage.py runserver "${HOST}:${PORT}" &
+PYTHONUNBUFFERED=1 uv --directory "$APP_DIR" run --no-sync python manage.py runserver "${HOST}:${PORT}" &
 
-# Wait for any child job to exit; if any crashes or exits, trigger cleanup
-wait || true
-cleanup
+# Shut down the workers when the web server exits.
+wait "$!" || {
+    status=$?
+    log_error "Django exited with status $status. Check the server output above or try another --port if the address is in use."
+    exit "$status"
+}
