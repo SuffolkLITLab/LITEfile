@@ -293,6 +293,7 @@ echo -e "${YELLOW}Press Ctrl+C to shut down all processes.${NC}"
 echo ""
 
 # 7. Start workers and web server
+PYTHONUNBUFFERED=1 uv --directory "$APP_DIR" run python manage.py process_payment_removals &
 if [ "$START_EXTRACTION_WORKER" = true ]; then
     log_info "Starting document extraction worker in background..."
     PYTHONUNBUFFERED=1 uv --directory "$APP_DIR" run python manage.py process_document_extractions &

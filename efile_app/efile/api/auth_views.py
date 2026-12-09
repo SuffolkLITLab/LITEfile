@@ -16,7 +16,8 @@ from efile.api.suffolk_api_views import get_tyler_token
 from efile.services.account_profile import fetch_account_profile
 from efile.services.court_payments import BANK_ACCOUNT_TYPE, bank_payment_policy, policy_message
 from efile.services.current_drafts import get_current_draft
-from efile.services.payment_accounts import is_active
+from efile.services.payment_accounts import available_payment_accounts, is_active
+from efile.services.payment_operations import removal_status
 from efile.utils.efsp_security import require_efsp_login, validated_jurisdiction
 from efile.utils.jurisdiction_stuff import get_jurisdiction_from_request
 
@@ -213,6 +214,8 @@ class AuthAPIViews(APIResponseMixin):
                     for account in payment_accounts
                     if isinstance(account, dict) and account.get("paymentAccountID") and is_active(account)
                 ]
+                payment_accounts = available_payment_accounts(payment_accounts, jurisdiction)
+                status = removal_status(request.user, jurisdiction)
                 draft = get_current_draft(request, jurisdiction=jurisdiction, resume_latest=False)
                 if draft is not None and any(
                     a.get("paymentAccountTypeCode") == BANK_ACCOUNT_TYPE for a in payment_accounts
@@ -228,11 +231,12 @@ class AuthAPIViews(APIResponseMixin):
                         {
                             "success": True,
                             "data": payment_accounts,
+                            "removal_status": status,
                             "bank_payment_policy": policy,
                             "bank_payment_message": policy_message(policy),
                         }
                     )
-                return AuthAPIViews.success_response(payment_accounts)
+                return JsonResponse({"success": True, "data": payment_accounts, "removal_status": status})
             elif api_response.status_code == 401:
                 # Return empty list for unauthorized - frontend will show "add new payment method"
                 return AuthAPIViews.success_response([])

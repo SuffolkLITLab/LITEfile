@@ -4,6 +4,7 @@ import uuid
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models, transaction
+from django.db.models.functions import Now
 from django.utils import timezone
 from django.utils.translation import gettext
 
@@ -282,6 +283,25 @@ class ArchivedCase(models.Model):
 
     def __str__(self):
         return self.docket_number or self.case_title or f"Archived case #{self.pk}"
+
+
+class PaymentFeeCalculation(models.Model):
+    jurisdiction = models.CharField(max_length=32)
+    account_id = models.CharField(max_length=255, db_index=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+
+class PaymentAccountRemoval(models.Model):
+    jurisdiction = models.CharField(max_length=32)
+    account_id = models.CharField(max_length=255)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    session_key = models.CharField(max_length=40)
+    next_attempt_at = models.DateTimeField(db_default=Now(), db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+    failed = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["jurisdiction", "account_id"], name="unique_payment_removal")]
 
 
 class FilingDraft(models.Model):

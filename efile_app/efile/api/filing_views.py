@@ -15,10 +15,10 @@ from efile.utils.jurisdiction_stuff import get_jurisdiction_from_request
 
 from ..services.court_payments import payment_error, validate_filing_payment
 from ..services.current_drafts import get_current_draft
-from ..services.document_preparation_queue import release_connection
 from ..services.efsp_errors import describe_efsp_error, efsp_error_problems, error_actions
 from ..services.efsp_payload import PayloadValidationError, prepare_efile_payload
 from ..services.fee_quotes import fee_inputs_token, fee_quote_summary, quote_from_efsp_response, record_fee_quote
+from ..services.payment_operations import PaymentAccountBusy, fee_calculation
 from ..utils.case_data_utils import get_case_data
 from ..utils.proxy_connection import get_headers
 from .base import APIResponseMixin
@@ -162,7 +162,6 @@ class FilingAPIViews(APIResponseMixin):
                 return JsonResponse({"success": False, "error": "No efile data provided in request"}, status=400)
 
             jurisdiction_id = validated_jurisdiction(request.session.get("jurisdiction"))
-            auth_tokens = request.session.get("auth_tokens", {})
             case_data = get_case_data(request, jurisdiction_id)
             court_id = case_data.get("court", "")
 
@@ -171,132 +170,131 @@ class FilingAPIViews(APIResponseMixin):
                 court_id = draft.court_code
             court_id = validated_code(court_id)
             account_id = str(data.get("payment_account_id") or (draft.selected_payment_account_id if draft else ""))
-            try:
-                validate_filing_payment(
-                    jurisdiction_id, court_id, get_tyler_token(request, jurisdiction_id), account_id
+            if not account_id or len(account_id) > 255:
+                return JsonResponse(payment_error(draft, "Choose a payment method on the Fees page."), status=412)
+            with fee_calculation(jurisdiction_id, account_id) as operation:
+                return _quote_payment(
+                    request, data, efile_data, jurisdiction_id, court_id, draft, account_id, operation
                 )
-            except ValueError as error:
-                return JsonResponse(payment_error(draft, error), status=412)
-            # Price the account we checked, never a different ID in the browser payload.
-            efile_data["tyler_payment_id"] = account_id
-
-            # Must match what submit_final_filing sends, or fees are quoted
-            # against a payload that differs from the one actually filed.
-            try:
-                prepare_efile_payload(
-                    efile_data,
-                    jurisdiction_id,
-                    court_id,
-                    draft=draft,
-                    service_token=get_tyler_token(request, jurisdiction_id),
-                )
-            except PayloadValidationError as error:
-                # Known-bad payload: answer with the specific reason rather than
-                # letting the EFSP reply with a code-list error no filer can act on.
-                return JsonResponse(
-                    {
-                        "success": False,
-                        "error": str(error),
-                        "error_actions": error_actions(draft, efile_data, error.problems),
-                    },
-                    status=400,
-                )
-
-            url = f"{settings.EFSP_URL}/jurisdictions/{jurisdiction_id}/filingreview/courts/{court_id}/filing/fees"
-
-            headers = get_headers()
-            tyler_token = (
-                auth_tokens.get(f"TYLER-TOKEN-{jurisdiction_id.upper()}")
-                or auth_tokens.get(f"tyler_token_{jurisdiction_id}")
-                or auth_tokens.get(f"tyler-token-{jurisdiction_id}")
+        except PaymentAccountBusy as error:
+            return JsonResponse({"success": False, "error": str(error)}, status=409)
+        except requests.Timeout:
+            logger.warning("EFSP fee request timed out")
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "The court took too long to calculate fees. Try again in a few minutes.",
+                },
+                status=504,
             )
-
-            # Add Tyler token if available (following auth_views.py pattern)
-            if tyler_token:
-                headers[f"TYLER-TOKEN-{jurisdiction_id.upper()}"] = tyler_token
-            else:
-                logger.warning(f"No Tyler token found for jurisdiction '{jurisdiction_id}' in filing submission")
-
-            # The draft this request prices, as the page that built it saw it.
-            # Checked again when the EFSP answers: the request can take a
-            # minute, and the filing can be edited in another tab meanwhile.
-            inputs_token = str(data.get("fee_inputs_token") or "")
-            priced_current_draft = draft is not None and bool(inputs_token) and fee_inputs_token(draft) == inputs_token
-
-            logger.info(f"Making request!: {url}")
-            # The court can take minutes. Give the database connection back to
-            # the pool meanwhile; the next query takes one again.
-            release_connection()
-            try:
-                response = requests.post(
-                    url,
-                    json=efile_data,
-                    headers=headers,
-                    timeout=(10, settings.EFSP_FEE_READ_TIMEOUT_SECONDS),
-                    allow_redirects=False,
-                )
-            except requests.Timeout:
-                logger.warning("EFSP fee request timed out")
-                return JsonResponse(
-                    {
-                        "success": False,
-                        "error": "The court took too long to calculate fees. Try again in a few minutes.",
-                    },
-                    status=504,
-                )
-            logger.info(f"Made request: {response.status_code}")
-
-            if response.status_code == 200 or response.status_code == 201:
-                response_data = response.json()
-
-                logger.debug("Fee calculation succeeded")
-                # Kept on the draft with what it was priced on, so Review shows
-                # it only while it still describes the filing. A quote for a
-                # version of the filing that has since changed is not kept.
-                quote = quote_from_efsp_response(response_data)
-                recorded = False
-                if draft is not None and quote is not None and priced_current_draft:
-                    total, breakdown = quote
-                    recorded = record_fee_quote(
-                        draft,
-                        total,
-                        breakdown,
-                        payment_account_id=account_id,
-                        inputs_token=inputs_token,
-                    )
-                return JsonResponse(
-                    {
-                        "success": True,
-                        "message": "Payment fees submitted successfully",
-                        "api_response": response_data,
-                        "quote_recorded": recorded,
-                        # The filing changed since the page priced it: ask again
-                        # from a page that shows the current filing.
-                        "quote_superseded": quote is not None and not recorded and draft is not None,
-                        "quote": fee_quote_summary(draft) if draft is not None else None,
-                    }
-                )
-            else:
-                logger.warning("EFSP fee request failed status=%s", response.status_code)
-                error_message = describe_efsp_error(response, payload=efile_data)
-
-                return JsonResponse(
-                    {
-                        "success": False,
-                        "error": f"Could not get filing fees: {error_message}",
-                        "error_actions": error_actions(
-                            draft, efile_data, efsp_error_problems(response), message=error_message
-                        ),
-                        "api_status_code": response.status_code,
-                        "api_response": response.text[:500] if response.text else "No response body",
-                    },
-                    status=response.status_code,
-                )
-
         except json.JSONDecodeError:
             return FilingAPIViews.error_response("Invalid JSON data")
         except Exception as e:
             return FilingAPIViews.error_response(f"Error: {str(e)}")
+
+
+def _quote_payment(request, data, efile_data, jurisdiction_id, court_id, draft, account_id, operation):
+    try:
+        validate_filing_payment(jurisdiction_id, court_id, get_tyler_token(request, jurisdiction_id), account_id)
+    except ValueError as error:
+        return JsonResponse(payment_error(draft, error), status=412)
+    # Price the account we checked, never a different ID in the browser payload.
+    efile_data["tyler_payment_id"] = account_id
+
+    # Must match what submit_final_filing sends, or fees are quoted
+    # against a payload that differs from the one actually filed.
+    try:
+        prepare_efile_payload(
+            efile_data,
+            jurisdiction_id,
+            court_id,
+            draft=draft,
+            service_token=get_tyler_token(request, jurisdiction_id),
+        )
+    except PayloadValidationError as error:
+        # Known-bad payload: answer with the specific reason rather than
+        # letting the EFSP reply with a code-list error no filer can act on.
+        return JsonResponse(
+            {
+                "success": False,
+                "error": str(error),
+                "error_actions": error_actions(draft, efile_data, error.problems),
+            },
+            status=400,
+        )
+
+    url = f"{settings.EFSP_URL}/jurisdictions/{jurisdiction_id}/filingreview/courts/{court_id}/filing/fees"
+
+    headers = get_headers()
+    tyler_token = get_tyler_token(request, jurisdiction_id)
+
+    # Add Tyler token if available (following auth_views.py pattern)
+    if tyler_token:
+        headers[f"TYLER-TOKEN-{jurisdiction_id.upper()}"] = tyler_token
+    else:
+        logger.warning(f"No Tyler token found for jurisdiction '{jurisdiction_id}' in filing submission")
+
+    # The draft this request prices, as the page that built it saw it.
+    # Checked again when the EFSP answers: the request can take a
+    # minute, and the filing can be edited in another tab meanwhile.
+    inputs_token = str(data.get("fee_inputs_token") or "")
+    priced_current_draft = draft is not None and bool(inputs_token) and fee_inputs_token(draft) == inputs_token
+
+    logger.info(f"Making request!: {url}")
+    response = operation.post(
+        url,
+        json=efile_data,
+        headers=headers,
+        timeout=(10, settings.EFSP_FEE_READ_TIMEOUT_SECONDS),
+        allow_redirects=False,
+    )
+    logger.info(f"Made request: {response.status_code}")
+
+    if response.status_code == 200 or response.status_code == 201:
+        response_data = response.json()
+
+        logger.debug("Fee calculation succeeded")
+        # Kept on the draft with what it was priced on, so Review shows
+        # it only while it still describes the filing. A quote for a
+        # version of the filing that has since changed is not kept.
+        quote = quote_from_efsp_response(response_data)
+        recorded = False
+        if draft is not None and quote is not None and priced_current_draft:
+            total, breakdown = quote
+            recorded = record_fee_quote(
+                draft,
+                total,
+                breakdown,
+                payment_account_id=account_id,
+                inputs_token=inputs_token,
+                calculation_id=operation.id,
+            )
+        return JsonResponse(
+            {
+                "success": True,
+                "message": "Payment fees submitted successfully",
+                "api_response": response_data,
+                "quote_recorded": recorded,
+                # The filing changed since the page priced it: ask again
+                # from a page that shows the current filing.
+                "quote_superseded": quote is not None and not recorded and draft is not None,
+                "quote": fee_quote_summary(draft) if draft is not None else None,
+            }
+        )
+    else:
+        logger.warning("EFSP fee request failed status=%s", response.status_code)
+        error_message = describe_efsp_error(response, payload=efile_data)
+
+        return JsonResponse(
+            {
+                "success": False,
+                "error": f"Could not get filing fees: {error_message}",
+                "error_actions": error_actions(draft, efile_data, efsp_error_problems(response), message=error_message),
+                "api_status_code": response.status_code,
+                "api_response": response.text[:500] if response.text else "No response body",
+            },
+            status=response.status_code,
+        )
 
 
 # Individual view functions for URL mapping

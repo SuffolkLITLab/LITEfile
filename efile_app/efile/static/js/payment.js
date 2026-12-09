@@ -1,6 +1,7 @@
 /* global DocumentChecks */
 const PAYMENT_URLS = {
     accounts: "/api/payment-accounts/",
+    removalStatus: "/api/payment-removal-status/",
     accountTypes: "/api/payment-account-types/",
     token: "/api/auth/tyler-token/",
     fees: "/api/payment-fees/",
@@ -55,6 +56,7 @@ const escapeAttribute = (value) => escapeHTML(value).replaceAll('"', "&quot;").r
 const PaymentPage = {
     caseData: paymentJSON("case-data"),
     feeQuoteReady: false,
+    removedAccounts: new Set(),
     // code -> the court's own name for that account type (e.g. "CC" -> "Credit
     // Card"), fetched from GetPaymentAccountTypeList. Populated by
     // loadAccountTypes(); empty if that call fails, which just means the
@@ -62,6 +64,7 @@ const PaymentPage = {
     typeDescriptions: {},
 
     setFeesState(loading) {
+        loading = loading || (this.activeQuote !== undefined && this.activeQuote === this.quoteRequestId);
         document.getElementById("loadingSpinner").style.display = loading ? "block" : "none";
         // Review is also where filers correct answers that caused a fee error.
         // A confirmed quote is required for submission, not for opening Review.
@@ -126,12 +129,33 @@ const PaymentPage = {
         return typeName || account.accountName || gettext("Payment account");
     },
 
+    watchRemovals(status) {
+        if (!status) return;
+        const notice = document.getElementById("removal-error");
+        if (typeof status.failed === "boolean") notice.hidden = !status.failed;
+        if (!status.pending || this.removalTimer) return;
+        this.removalTimer = window.setTimeout(async () => {
+            let next;
+            try {
+                next = await apiUtils.fetchJSON(PAYMENT_URLS.removalStatus, "GET", {
+                    jurisdiction: apiUtils.getCurrentJurisdiction()
+                });
+            } catch (error) {
+                if (error?.status !== 401 && error?.status !== 403) next = status;
+            } finally {
+                this.removalTimer = null;
+            }
+            this.watchRemovals(next);
+        }, 5000);
+    },
+
     async loadAccounts() {
         const result = await apiUtils.fetchJSON(PAYMENT_URLS.accounts, "GET", {
             jurisdiction: apiUtils.getCurrentJurisdiction()
         });
         if (!result?.success || !Array.isArray(result.data)) throw new Error("Account lookup failed");
         this.showBankPolicy(result);
+        this.watchRemovals(result.removal_status);
         this.accounts = result.data.filter((account) => isActive(account));
         const saved = paymentJSON("selected-payment-account-id");
         const account = this.accounts.find((item) => String(item.paymentAccountID) === String(saved));
@@ -206,7 +230,8 @@ const PaymentPage = {
             if (requestId !== this.quoteRequestId) return;
             if (!result?.success || !Array.isArray(result.data)) throw new Error("Account lookup failed");
             this.showBankPolicy(result);
-            const accounts = result.data.filter((account) => account.paymentAccountTypeCode !== "WV" && isActive(account));
+            this.watchRemovals(result.removal_status);
+            const accounts = result.data.filter((account) => account.paymentAccountTypeCode !== "WV" && isActive(account) && !this.removedAccounts.has(String(account.paymentAccountID)));
             const saved = paymentJSON("selected-payment-account-id");
             const selectedId = accounts.some((account) => String(account.paymentAccountID) === String(saved)) ? saved : accounts[0]?.paymentAccountID;
             const rows = accounts.map((account) => {
@@ -260,6 +285,7 @@ const PaymentPage = {
         if (!selected) return;
         this.quoteRequestId = (this.quoteRequestId || 0) + 1;
         const currentRequestId = this.quoteRequestId;
+        this.activeQuote = currentRequestId;
         document.getElementById("selected-payment-account").value = selected.value;
         document.getElementById("selected-payment-account-name").value = selected.dataset.name;
         document.getElementById("selected-payment-account-type").value = selected.dataset.type || "";
@@ -306,7 +332,9 @@ const PaymentPage = {
             paymentMessages.showError(error?.serverMessage || gettext("We could not calculate fees. Please try again."), error?.errorActions, {
                 feeQuote: true
             });
-            this.setFeesState(false);
+        } finally {
+            if (this.activeQuote === currentRequestId) delete this.activeQuote;
+            if (currentRequestId === this.quoteRequestId) this.setFeesState(false);
         }
     },
 
@@ -317,26 +345,38 @@ const PaymentPage = {
         button.disabled = true;
         this.setFeesState(false);
         paymentMessages.hide();
+        let removed = false;
+        let pending = false;
         try {
             const result = await apiUtils.delete(`${PAYMENT_URLS.accounts}${encodeURIComponent(button.dataset.accountId)}/`, {
                 jurisdiction: apiUtils.getCurrentJurisdiction()
             });
             if (!result?.success) throw new Error("Account removal failed");
-            // Keep the usable selection and quote until removal succeeds.
-            this.quoteRequestId = (this.quoteRequestId || 0) + 1;
-            this.feeQuoteReady = false;
-            document.getElementById("selected-payment-account").value = "";
-            document.getElementById("paymentSection").hidden = true;
-            // Do not let the initial saved selection choose the removed account.
-            document.getElementById("selected-payment-account-id").textContent = '""';
-            await this.chooseIntent();
-            paymentMessages.showSuccess(gettext("Payment method removed."));
-        } catch {
-            paymentMessages.showError(gettext("We could not remove this payment method. Please try again."));
+            const accountId = button.dataset.accountId;
+            this.removedAccounts.add(accountId);
+            button.parentElement?.remove();
+            removed = document.getElementById("selected-payment-account").value === accountId;
+            if (removed) {
+                this.quoteRequestId = (this.quoteRequestId || 0) + 1;
+                this.feeQuoteReady = false;
+                document.getElementById("selected-payment-account").value = "";
+                document.getElementById("paymentSection").hidden = true;
+            }
+            pending = Boolean(result.pending);
+        } catch (error) {
+            paymentMessages.showError(error?.serverMessage || gettext("We could not remove this payment method. Please try again."));
         } finally {
             this.removingAccount = false;
             button.disabled = false;
             this.setFeesState(false);
+        }
+        if (pending) this.watchRemovals({
+            pending: true
+        });
+        if (removed) {
+            const refreshed = this.chooseIntent();
+            if (!pending) paymentMessages.showSuccess(gettext("Payment method removed."));
+            await refreshed;
         }
     },
 

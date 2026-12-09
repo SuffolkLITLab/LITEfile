@@ -9,6 +9,7 @@ from django.urls import reverse
 
 from efile.services.court_payments import bank_payment_policy, validate_filing_payment
 from efile.services.fee_quotes import fee_inputs_token, record_fee_quote
+from efile.services.payment_operations import process_payment_removals
 from efile.tests import test_fee_quotes
 from efile.tests.helpers import accepted_submission
 from efile.tests.test_fee_quotes import efsp_fee_response
@@ -94,6 +95,7 @@ def test_http_error_and_invalid_json_are_unknown():
         assert bank_payment_policy("illinois", "court") == "unknown"
 
 
+@pytest.mark.django_db
 @pytest.mark.parametrize("account_id", ["pay-123", "wv-1"])
 def test_cards_and_waivers_do_not_depend_on_bank_settings(proxy, account_id):
     proxy["outage"] = True
@@ -367,3 +369,103 @@ def test_court_change_during_payment_check_blocks_submission(client, draft, prox
     assert not proxy["posts"]
     draft.refresh_from_db()
     assert draft.status == "draft"
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("first_operation", ["quote", "removal"])
+def test_concurrent_quote_and_removal_do_not_both_reach_tyler(client, draft, proxy, monkeypatch, first_operation):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from django.db import connections
+    from django.test import Client
+
+    gate, finish = Event(), Event()
+    calls = []
+
+    def pause(method):
+        calls.append(method)
+        gate.set()
+        assert finish.wait(10)
+        return response(efsp_fee_response("12.00"))
+
+    monkeypatch.setattr("requests.post", lambda *args, **kwargs: pause("quote"))
+    monkeypatch.setattr("requests.delete", lambda *args, **kwargs: pause("removal"))
+    monkeypatch.setattr("efile.api.filing_views.prepare_efile_payload", lambda *args, **kwargs: None)
+    worker = Client()
+    worker.cookies = client.cookies.copy()
+    url = reverse("api:delete_payment_account", args=["pay-123"])
+
+    def perform(operation, browser):
+        return fees(browser, draft, "pay-123") if operation == "quote" else browser.delete(url)
+
+    def in_worker():
+        try:
+            status = perform(first_operation, worker).status_code
+            if first_operation == "removal":
+                process_payment_removals()
+            return status
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        request = pool.submit(in_worker)
+        try:
+            assert gate.wait(10)
+            second = "removal" if first_operation == "quote" else "quote"
+            result = perform(second, client)
+            assert result.status_code == (202 if second == "removal" else 409)
+            if second == "removal":
+                assert result.json()["pending"]
+                visible = client.get(reverse("api:payment_accounts")).json()["data"]
+                assert "pay-123" not in [item["paymentAccountID"] for item in visible]
+            assert calls == [first_operation]
+        finally:
+            finish.set()
+        assert request.result(timeout=10) == (200 if first_operation == "quote" else 202)
+    process_payment_removals()
+    assert calls == (["quote", "removal"] if first_operation == "quote" else ["removal"])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_quote_arriving_while_removal_is_being_confirmed(client, draft, proxy, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from django.db import connections
+    from django.test import Client
+
+    from efile.services.payment_accounts import removable_payment_account
+    from efile.services.payment_operations import fee_calculation
+
+    verified, publish = Event(), Event()
+
+    def pause_after_ownership_check(*args):
+        account = removable_payment_account(*args)
+        verified.set()
+        assert publish.wait(10)
+        return account
+
+    monkeypatch.setattr("efile.services.payment_operations.removable_payment_account", pause_after_ownership_check)
+    worker = Client()
+    worker.cookies = client.cookies.copy()
+
+    def remove():
+        try:
+            return worker.delete(reverse("api:delete_payment_account", args=["pay-123"])).status_code
+        finally:
+            connections.close_all()
+
+    with patch("requests.delete", return_value=response({})) as delete, ThreadPoolExecutor(max_workers=1) as pool:
+        removal = pool.submit(remove)
+        try:
+            assert verified.wait(10)
+            with fee_calculation("illinois", "pay-123"):
+                publish.set()
+                assert removal.result(timeout=10) == 202
+                process_payment_removals()
+                delete.assert_not_called()
+        finally:
+            publish.set()
+        process_payment_removals()
+        delete.assert_called_once()
