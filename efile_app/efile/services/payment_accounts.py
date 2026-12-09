@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 
+from efile.models import PaymentAccountRemoval
 from efile.utils.efsp_security import validated_code, validated_jurisdiction
 
 MANAGED_WAIVER_NAME = "LITEfile managed waiver account"
@@ -27,7 +28,18 @@ def is_active(account):
     return active not in (False, "false")
 
 
-def payment_accounts(jurisdiction, token):
+def available_payment_accounts(accounts, jurisdiction):
+    if not accounts:
+        return []
+    pending = set(
+        PaymentAccountRemoval.objects.filter(jurisdiction=jurisdiction, failed=False).values_list(
+            "account_id", flat=True
+        )
+    )
+    return [account for account in accounts if str(account["paymentAccountID"]) not in pending]
+
+
+def payment_accounts(jurisdiction, token, *, include_pending=False):
     jurisdiction = validated_jurisdiction(jurisdiction)
     response = requests.get(
         f"{settings.EFSP_URL}/jurisdictions/{jurisdiction}/payments/payment-accounts/",
@@ -39,11 +51,12 @@ def payment_accounts(jurisdiction, token):
     accounts = response.json()
     if not isinstance(accounts, list):
         raise ValueError("Invalid payment account list")
-    return [
+    active = [
         account
         for account in accounts
         if isinstance(account, dict) and account.get("paymentAccountID") and is_active(account)
     ]
+    return active if include_pending else available_payment_accounts(active, jurisdiction)
 
 
 def ensure_waiver_account(user, jurisdiction, token, preferred_id=""):
@@ -76,17 +89,34 @@ def ensure_waiver_account(user, jurisdiction, token, preferred_id=""):
         }
 
 
-def remove_payment_account(jurisdiction, token, account_id):
-    """Remove an account only after finding it in this authenticated account list."""
+def removable_payment_account(jurisdiction, token, account_id, *, missing_ok=False):
+    """Resolve an active, non-waiver account using this filer’s credentials."""
     jurisdiction = validated_jurisdiction(jurisdiction)
     account_id = validated_code(account_id)
-    account = next((a for a in payment_accounts(jurisdiction, token) if str(a["paymentAccountID"]) == account_id), None)
+    account = next(
+        (
+            a
+            for a in payment_accounts(jurisdiction, token, include_pending=True)
+            if str(a["paymentAccountID"]) == account_id
+        ),
+        None,
+    )
+    if account is None and missing_ok:
+        return None
     if account is None or account.get("paymentAccountTypeCode") == "WV":
         raise ValueError("Choose a payment account from your account list.")
+    return account
+
+
+def remove_payment_account(jurisdiction, token, account_id, *, missing_ok=False):
+    if removable_payment_account(jurisdiction, token, account_id, missing_ok=missing_ok) is None:
+        return
     response = requests.delete(
         f"{settings.EFSP_URL}/jurisdictions/{jurisdiction}/payments/payment-accounts/{quote(account_id, safe='')}",
         headers=account_headers(jurisdiction, token),
         timeout=20,
         allow_redirects=False,
     )
+    if missing_ok and response.status_code == 404:
+        return
     response.raise_for_status()

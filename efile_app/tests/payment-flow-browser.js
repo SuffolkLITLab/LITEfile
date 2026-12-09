@@ -25,6 +25,81 @@ const CARD_ACCOUNT = {
     }
 };
 
+async function removeNewMethodDuringQuote(context, paymentUrl) {
+    const page = await context.newPage();
+    page.on("dialog", dialog => dialog.accept());
+    let pending = false;
+    let originalQuote;
+    const secondCard = {
+        ...CARD_ACCOUNT,
+        paymentAccountID: "replacement-card",
+        cardLast4: "9999"
+    };
+    await page.route("**/api/payment-accounts/**", route => {
+        if (route.request().method() === "DELETE") {
+            assert.match(route.request().url(), /cc-1\//);
+            pending = true;
+            return route.fulfill({
+                status: 202,
+                json: {
+                    success: true,
+                    pending
+                }
+            });
+        }
+        return route.fulfill({
+            json: {
+                success: true,
+                data: pending ? [secondCard] : [CARD_ACCOUNT, secondCard]
+            }
+        });
+    });
+    const fee = value => ({
+        json: {
+            success: true,
+            quote_recorded: true,
+            api_response: {
+                feesCalculationAmount: {
+                    value
+                },
+                allowanceCharge: []
+            }
+        }
+    });
+    await page.route("**/api/payment-fees/**", route => {
+        if (route.request().postDataJSON().payment_account_id === "cc-1") {
+            originalQuote = route;
+            return;
+        }
+        return route.fulfill(fee("12.34"));
+    });
+    try {
+        const firstQuote = page.waitForRequest(request => request.url().includes("/api/payment-fees/"));
+        await page.goto(paymentUrl + "&payment_status=success", {
+            waitUntil: "domcontentloaded"
+        });
+        await firstQuote;
+        await page.getByRole("button", {
+            name: /Remove payment method.*4242/
+        }).click();
+        await page.locator('[name="paymentMethod"][value="cc-1"]').waitFor({
+            state: "detached"
+        });
+        await page.getByText("$12.34", {
+            exact: true
+        }).waitFor();
+        const finished = page.waitForResponse(response => response.url().includes("/api/payment-fees/") && response.request().postDataJSON()?.payment_account_id === "cc-1");
+        await originalQuote.fulfill(fee("99.99"));
+        await finished;
+        await page.waitForLoadState("networkidle");
+        assert.equal(await page.locator("#selected-payment-account").inputValue(), "replacement-card");
+        assert.doesNotMatch(await page.locator("#paymentInfo").innerText(), /99[.]99/);
+        assert.equal(await page.locator("#submitButton").isEnabled(), true);
+    } finally {
+        await page.close();
+    }
+}
+
 async function main() {
     const config = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
     const browser = await chromium.launch({
@@ -150,6 +225,7 @@ async function main() {
         fullPage: true
     });
     const payment = config.baseUrl + config.paymentUrl;
+    await removeNewMethodDuringQuote(context, payment);
     const submit = page.locator("#submitButton");
     const checks = page.locator("[data-document-check]");
 

@@ -159,7 +159,7 @@ primary_region = 'lax'
 [processes]
   app = "uv run gunicorn efile.asgi:application -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000 --workers 2 --timeout 60 --access-logfile - --error-logfile - --log-level debug"
   extraction_worker = "uv run python manage.py process_document_extractions"
-  code_index_worker = "uv run python manage.py refresh_filing_code_index --daily --retry-interval 900"
+  code_index_worker = "env DB_POOL_MAX_SIZE=2 uv run python manage.py refresh_filing_code_index --daily --with-payment-removals --retry-interval 900"
 
 [http_service]
   internal_port = 8000
@@ -186,6 +186,8 @@ By default, LITEfile sends only the first 20 PDF pages for analysis. Set `DOCUME
 For routine health checks, recovery choices, ownership and escalation, use the
 [filing-code operating checklist](./filing-code-operations.md). The setup details
 below remain the reference for provisioning.
+
+The code index worker also runs the payment removal queue in a separate thread. It can finish confirmed removals while a code sync is running or after the filer closes their tab. The two threads share a database pool with two connections. A standalone worker can run `python manage.py process_payment_removals`. If the filer’s court sign-in expires or a fee calculation loses its response, the Fees page shows a retry message.
 
 Filing codes come straight from the EFSP proxy's codes database. The proxy
 updates its codes from Tyler once a day (production at 02:13, test at 19:35

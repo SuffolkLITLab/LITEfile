@@ -12,6 +12,7 @@ from django.db import DatabaseError, close_old_connections
 from django.test.utils import override_settings
 from django.utils import timezone
 
+from efile.management.commands.process_payment_removals import payment_removal_worker
 from efile.models import FilingCodeJob
 from efile.services.filing_code_copy import rebuild, run_jobs
 from efile.services.filing_code_labels import build_labels
@@ -36,6 +37,11 @@ class Command(BaseCommand):
     help = "Sync changed court code exports, preserving previous snapshots on failure."
 
     def add_arguments(self, parser):
+        parser.add_argument(
+            "--with-payment-removals",
+            action="store_true",
+            help="Also serve queued payment removals in daily worker mode.",
+        )
         parser.add_argument("--jurisdiction", choices=rules()[0]["jurisdictions"])
         parser.add_argument("--interval", type=int, default=0, help="Repeat after this many seconds (0: run once).")
         parser.add_argument(
@@ -96,6 +102,9 @@ class Command(BaseCommand):
             if failures := self.build_missing_labels(jurisdictions):
                 raise CommandError("Label build failed: " + ", ".join(failures))
             return
+        if options["daily"] and options["with_payment_removals"]:
+            with payment_removal_worker():
+                return self.daily(jurisdictions, options)
         if options["daily"]:
             return self.daily(jurisdictions, options)
         while True:

@@ -477,3 +477,168 @@ test("a pending handoff cannot start twice and a failed handoff can be retried",
     await confirm();
     assert.equal(calls, 2);
 });
+test("confirming removal during a quote drops its late response and allows another choice", async () => {
+    const {
+        payment,
+        apiUtils,
+        context,
+        node,
+        window
+    } = pageHarness();
+    let finishQuote;
+    let quoteSent;
+    const sent = new Promise((resolve) => {
+        quoteSent = resolve;
+    });
+    apiUtils.post = () => {
+        quoteSent();
+        return new Promise((resolve) => {
+            finishQuote = resolve;
+        });
+    };
+    apiUtils.getUploadData = async () => ({});
+    context.ApiUtils = {
+        FEE_TIMEOUT_MS: 1000
+    };
+    context.FilingPayload.userDataFromCaseData = () => ({});
+    context.document.querySelector = () => ({
+        value: "wrong-card",
+        dataset: {
+            type: "CC"
+        }
+    });
+    payment.buildEFilingData = () => ({});
+    payment.handleFeesResponse = () => assert.fail("Rendered a quote for a removed method");
+    window.setTimeout = () => 1;
+    const quote = payment.selectAndQuote();
+    await sent;
+    apiUtils.delete = async () => ({
+        success: true,
+        pending: true
+    });
+    let finishRefresh;
+    payment.chooseIntent = () => new Promise((resolve) => {
+        finishRefresh = resolve;
+    });
+    const removing = payment.removeAccount({
+        dataset: {
+            accountId: "wrong-card"
+        }
+    });
+    await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(payment.removingAccount, false);
+    assert.equal(node("selected-payment-account").value, "");
+    assert.equal(node("submitButton").disabled, true);
+    assert.notEqual(node("successText").textContent, "Payment method removed.");
+    finishQuote({
+        success: true,
+        quote_recorded: true
+    });
+    await quote;
+    finishRefresh();
+    await removing;
+    assert.equal(payment.feeQuoteReady, false);
+});
+test("a removal acknowledgement preserves a different selection made while it was pending", async () => {
+    const {
+        payment,
+        apiUtils,
+        node,
+        window
+    } = pageHarness();
+    let acknowledge;
+    apiUtils.delete = () => new Promise(resolve => {
+        acknowledge = resolve;
+    });
+    window.setTimeout = () => 1;
+    node("selected-payment-account").value = "wrong-card";
+    const pending = payment.removeAccount({
+        dataset: {
+            accountId: "wrong-card"
+        }
+    });
+    node("selected-payment-account").value = "replacement";
+    let rowRemoved = false;
+    node("paymentMethodsContainer").querySelectorAll = () => [{
+        dataset: {
+            accountId: "wrong-card"
+        },
+        parentElement: {
+            remove: () => {
+                rowRemoved = true;
+            }
+        }
+    }];
+    payment.quoteRequestId = 9;
+    payment.activeQuote = 9;
+    payment.chooseIntent = () => assert.fail("Resetting another in-flight selection");
+    acknowledge({
+        success: true,
+        pending: true
+    });
+    await pending;
+    assert.equal(rowRemoved, true);
+    assert.equal(node("selected-payment-account").value, "replacement");
+    assert.equal(node("submitButton").disabled, true);
+    assert.equal(payment.quoteRequestId, 9);
+});
+test("a second confirmation while polling keeps watching for its result", async () => {
+    const {
+        payment,
+        apiUtils,
+        node,
+        window
+    } = pageHarness();
+    const timers = [];
+    window.setTimeout = callback => timers.push(callback);
+    payment.watchRemovals({
+        pending: true
+    });
+    let resolve;
+    apiUtils.fetchJSON = () => new Promise(done => {
+        resolve = done;
+    });
+    const firstPoll = timers[0]();
+    payment.watchRemovals({
+        pending: true
+    });
+    assert.equal(timers.length, 1);
+    resolve({
+        pending: false,
+        failed: false
+    });
+    await firstPoll;
+    assert.equal(timers.length, 2);
+    apiUtils.fetchJSON = async () => ({
+        pending: false,
+        failed: true
+    });
+    await timers[1]();
+    assert.equal(node("removal-error").hidden, false);
+    assert.equal(timers.length, 2);
+});
+test("losing the session while a confirmed removal is pending shows the retry notice", async () => {
+    const {
+        payment,
+        apiUtils,
+        node,
+        window
+    } = pageHarness();
+    let poll;
+    window.setTimeout = callback => {
+        poll = callback;
+        return 1;
+    };
+    apiUtils.fetchJSON = async () => {
+        throw Object.assign(new Error("Signed out"), {
+            status: 401
+        });
+    };
+    payment.watchRemovals({
+        pending: true
+    });
+    await poll();
+    assert.equal(node("removal-error").hidden, false);
+    assert.equal(payment.removalTimer, null);
+});

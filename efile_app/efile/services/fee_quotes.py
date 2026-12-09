@@ -17,8 +17,9 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.db import transaction
+from django.db.models.functions import Now
 
-from efile.models import FilingDocument, FilingDraft, FilingParty
+from efile.models import FilingDocument, FilingDraft, FilingParty, PaymentAccountRemoval, PaymentFeeCalculation
 
 WAIVER_ACCOUNT_TYPE = "WV"
 
@@ -177,6 +178,7 @@ def record_fee_quote(
     *,
     payment_account_id: str | None = None,
     inputs_token: str | None = None,
+    calculation_id: int | None = None,
 ) -> bool:
     """Store the quote with what it priced; False, storing nothing, if that is gone.
 
@@ -187,7 +189,21 @@ def record_fee_quote(
     with transaction.atomic():
         FilingDraft.objects.select_for_update().filter(pk=draft.pk).first()
         draft.refresh_from_db()
+        if (
+            calculation_id is not None
+            and not PaymentFeeCalculation.objects.select_for_update()
+            .filter(pk=calculation_id, expires_at__gt=Now())
+            .exists()
+        ):
+            return False
         if inputs_token is not None and fee_inputs_token(draft) != inputs_token:
+            return False
+        if (
+            payment_account_id
+            and PaymentAccountRemoval.objects.filter(
+                jurisdiction=draft.jurisdiction, account_id=payment_account_id, failed=False
+            ).exists()
+        ):
             return False
         _store_quote(draft, total, breakdown, payment_account_id)
     return True

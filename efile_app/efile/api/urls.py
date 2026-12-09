@@ -29,7 +29,7 @@ from .dropdown_views import (
 from .filing_availability import get_filing_availability
 from .filing_code_search import filing_code_search
 from .filing_views import get_filings, payment_fees
-from .payment_views import delete_payment_account, waiver_account
+from .payment_views import delete_payment_account, payment_removal_status, waiver_account
 from .suffolk_api_views import get_party_types_from_suffolk_api, lookup_case
 
 app_name = "api"
@@ -62,6 +62,7 @@ urlpatterns = [
     path("auth/tyler-token/", tyler_token, name="tyler_token"),
     # Payment API endpoints
     path("payment-accounts/", payment_accounts, name="payment_accounts"),
+    path("payment-removal-status/", payment_removal_status, name="payment_removal_status"),
     path("payment-accounts/<str:account_id>/", delete_payment_account, name="delete_payment_account"),
     path("waiver-account/", waiver_account, name="waiver_account"),
     path("payment-account-types/", payment_account_types, name="payment_account_types"),

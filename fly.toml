@@ -49,7 +49,7 @@ kill_timeout = 300
   extraction_worker = "uv run python manage.py process_document_extractions"
   preparation_worker = "uv run python manage.py process_document_preparations"
   # Daily copy + index at FILING_CODE_SYNC_TIME, plus staff-requested resyncs and rebuilds.
-  code_index_worker = "uv run python manage.py refresh_filing_code_index --daily --retry-interval 900"
+  code_index_worker = "env DB_POOL_MAX_SIZE=2 uv run python manage.py refresh_filing_code_index --daily --with-payment-removals --retry-interval 900"
 
 [[restart]]
   # These workers poll the database queue and have no request-driven autostart.
