@@ -170,7 +170,7 @@ class FilingAPIViews(APIResponseMixin):
                 court_id = draft.court_code
             court_id = validated_code(court_id)
             account_id = str(data.get("payment_account_id") or (draft.selected_payment_account_id if draft else ""))
-            if not account_id or len(account_id) > 255:
+            if len(account_id) > 255:
                 return JsonResponse(payment_error(draft, "Choose a payment method on the Fees page."), status=412)
             with fee_calculation(jurisdiction_id, account_id) as operation:
                 return _quote_payment(
