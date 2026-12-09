@@ -133,8 +133,11 @@ const PaymentPage = {
         if (!status) return;
         const notice = document.getElementById("removal-error");
         if (typeof status.failed === "boolean") notice.hidden = !status.failed;
-        if (!status.pending || this.removalTimer) return;
+        if (!status.pending) return;
+        this.removalVersion = (this.removalVersion || 0) + 1;
+        if (this.removalTimer) return;
         this.removalTimer = window.setTimeout(async () => {
+            const version = this.removalVersion;
             let next;
             try {
                 next = await apiUtils.fetchJSON(PAYMENT_URLS.removalStatus, "GET", {
@@ -145,7 +148,10 @@ const PaymentPage = {
             } finally {
                 this.removalTimer = null;
             }
-            this.watchRemovals(next);
+            // A newer removal may have arrived after the poll took its snapshot.
+            this.watchRemovals(version === this.removalVersion ? next : {
+                pending: true
+            });
         }, 5000);
     },
 

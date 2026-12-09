@@ -571,3 +571,38 @@ test("a removal acknowledgement preserves a different selection made while it wa
     assert.equal(node("submitButton").disabled, true);
     assert.equal(payment.quoteRequestId, 9);
 });
+test("a second confirmation while polling keeps watching for its result", async () => {
+    const {
+        payment,
+        apiUtils,
+        node,
+        window
+    } = pageHarness();
+    const timers = [];
+    window.setTimeout = callback => timers.push(callback);
+    payment.watchRemovals({
+        pending: true
+    });
+    let resolve;
+    apiUtils.fetchJSON = () => new Promise(done => {
+        resolve = done;
+    });
+    const firstPoll = timers[0]();
+    payment.watchRemovals({
+        pending: true
+    });
+    assert.equal(timers.length, 1);
+    resolve({
+        pending: false,
+        failed: false
+    });
+    await firstPoll;
+    assert.equal(timers.length, 2);
+    apiUtils.fetchJSON = async () => ({
+        pending: false,
+        failed: true
+    });
+    await timers[1]();
+    assert.equal(node("removal-error").hidden, false);
+    assert.equal(timers.length, 2);
+});
