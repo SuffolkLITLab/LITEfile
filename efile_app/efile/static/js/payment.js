@@ -144,7 +144,10 @@ const PaymentPage = {
                     jurisdiction: apiUtils.getCurrentJurisdiction()
                 });
             } catch (error) {
-                if (error?.status !== 401 && error?.status !== 403) next = status;
+                next = error?.status === 401 || error?.status === 403 ? {
+                    pending: false,
+                    failed: true
+                } : status;
             } finally {
                 this.removalTimer = null;
             }
@@ -360,7 +363,10 @@ const PaymentPage = {
             if (!result?.success) throw new Error("Account removal failed");
             const accountId = button.dataset.accountId;
             this.removedAccounts.add(accountId);
-            button.parentElement?.remove();
+            const container = document.getElementById("paymentMethodsContainer");
+            for (const current of container.querySelectorAll(".remove-payment-method")) {
+                if (current.dataset.accountId === accountId) current.parentElement?.remove();
+            }
             removed = document.getElementById("selected-payment-account").value === accountId;
             if (removed) {
                 this.quoteRequestId = (this.quoteRequestId || 0) + 1;

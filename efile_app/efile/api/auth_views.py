@@ -239,7 +239,9 @@ class AuthAPIViews(APIResponseMixin):
                 return JsonResponse({"success": True, "data": payment_accounts, "removal_status": status})
             elif api_response.status_code == 401:
                 # Return empty list for unauthorized - frontend will show "add new payment method"
-                return AuthAPIViews.success_response([])
+                return JsonResponse(
+                    {"success": True, "data": [], "removal_status": removal_status(request.user, jurisdiction)}
+                )
             else:
                 # Return error with status info
                 return AuthAPIViews.error_response(

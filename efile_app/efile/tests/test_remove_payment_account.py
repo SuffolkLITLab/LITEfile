@@ -166,6 +166,9 @@ def test_expired_session_restores_method_and_reports_failure(client, user):
         remove.assert_not_called()
         status = client.get(reverse("api:payment_removal_status")).json()
         assert status == {"pending": False, "failed": True}
+        with patch("efile.api.auth_views.requests.get", return_value=Mock(status_code=401)):
+            accounts = client.get(reverse("api:payment_accounts")).json()
+            assert accounts["removal_status"] == status
         assert client.delete(URL).status_code == 202
         process_payment_removals()
         remove.assert_called_once()
