@@ -5,7 +5,7 @@ description = "Minimal Django app for form submission and review"
 requires-python = ">=3.12"
 dependencies = [
     "boto3>=1.40.12",
-    "Django==5.2.17",
+    "Django==5.2.20",
     "whitenoise>=6.7",
     "gunicorn>=22.0",
     "uvicorn>=0.30",
@@ -17,7 +17,7 @@ dependencies = [
     "openai>=2.14.0",
     "markitdown[pdf]>=0.1.4",
     "docx2python>=3.5,<4",
-    "pypdf>=6.21.4,<7",
+    "pypdf>=7.2.0,<8",
     "pyyaml>=6.0,<7",
     "djlint>=1.44.2",
     "bleach>=6.2,<7",
