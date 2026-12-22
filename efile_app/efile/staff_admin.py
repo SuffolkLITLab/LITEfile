@@ -126,7 +126,7 @@ class StaffSite(OTPAdminSite):
             {
                 "account_access": bool(jurisdictions_for(request.user, "accounts")),
                 "analytics_access": bool(jurisdictions_for(request.user, "analytics")),
-                "filing_codes_access": request.user.is_superuser,
+                "filing_codes_access": settings.FILING_CODE_SEARCH_ENABLED and request.user.is_superuser,
             }
         )
         return context
@@ -428,7 +428,7 @@ class StaffSite(OTPAdminSite):
 
     def filing_codes(self, request):
         """Resync codes from the EFSP, or rebuild search indexes; the code index worker runs them."""
-        if not request.user.is_superuser:
+        if not settings.FILING_CODE_SEARCH_ENABLED or not request.user.is_superuser:
             raise PermissionDenied
         from efile.services.filing_code_copy import status
         from efile.services.filing_code_search import rules

@@ -1183,3 +1183,16 @@ def test_handoff_accepts_full_size_pdf(client, source, payload, storage):
     response = send(client, source, payload, data)
     assert response.status_code == 201, response.content
     assert FilingDraft.objects.get().documents.get().size == len(data)
+
+
+def test_paused_search_skips_replacement_lookup(client, replacement_draft, settings):
+    settings.FILING_CODE_SEARCH_ENABLED = False
+    draft, _, _, path, _, url = replacement_draft
+    review = reverse("handoff_review", args=[draft.pk])
+    with patch("efile.views.handoff_replacements.current_index") as lookup:
+        assert client.get(url).url == review
+        assert client.post(url, {"path_id": path.pk}).url == review
+        lookup.assert_not_called()
+    page = client.get(review)
+    assert page.status_code == 200
+    assert url.encode() not in page.content

@@ -6,8 +6,10 @@
     {% translate "Confirm information" %}
 {% endblock title %}
 {% block extra_css %}
-    <link rel="stylesheet"
-          href="{% static 'css/components/filing-code-search.css' %}" />
+    {% if filing_code_search_enabled %}
+        <link rel="stylesheet"
+              href="{% static 'css/components/filing-code-search.css' %}" />
+    {% endif %}
 {% endblock extra_css %}
 {% block workflow_content %}
     <section class="workflow-card">
@@ -255,10 +257,12 @@
                 <p class="new-case-details__lede">
                     {% translate "The court sorts every filing by which court it goes to, what kind of case it is, and what kind of document you're filing." %}
                 </p>
-                {% include "efile/components/filing_code_search.html" %}
-                <p class="new-case-details__or">
-                    <span>{% translate "or choose them yourself" %}</span>
-                </p>
+                {% if filing_code_search_enabled %}
+                    {% include "efile/components/filing_code_search.html" %}
+                    <p class="new-case-details__or">
+                        <span>{% translate "or choose them yourself" %}</span>
+                    </p>
+                {% endif %}
                 <div class="review-grid">
                     <div class="review-field" data-field="court" data-guess-key="court">
                         <span>{{ court_label }}</span>
@@ -574,7 +578,9 @@
     {{ extraction_context|json_script:"extraction-context" }}
 {% endblock workflow_content %}
 {% block extra_js %}
-    <script src="{% static 'js/filing-code-search.js' %}"></script>
+    {% if filing_code_search_enabled %}
+        <script src="{% static 'js/filing-code-search.js' %}"></script>
+    {% endif %}
     <script src="{% static 'js/filing-availability.js' %}"></script>
     <script src="{% static 'js/court-selector.js' %}"></script>
     <script src="{% static 'js/extraction-review.js' %}"></script>

@@ -52,11 +52,8 @@ restriction if recreating the project.
 For the Illinois cutover, set `SUFFOLK_EFILE_API_KEY`, `EFSP_URL`, and
 `EFSP_CODES_DATABASE_URL` together on `litefile-prod`. Use the production
 EFSP endpoint, its LITEfile API key, and its read-only filing-code database
-account. The production Fly configuration schedules the daily sync at 04:30
-Eastern. After switching, run
-`uv run python manage.py refresh_filing_code_index --jurisdiction illinois`
-on the production code index worker to copy and index the new source. Verify
-the Illinois sync, court lookup, and production sign-in.
+account. Verify court lookup and production sign-in. Check the
+[search pause instructions](#filing-code-search-index) before running a sync.
 
 ## Release versions and commit details
 
@@ -183,6 +180,23 @@ By default, LITEfile sends only the first 20 PDF pages for analysis. Set `DOCUME
 
 ### Filing code search index
 
+**Production pause.** The production Fly configuration sets
+`FILING_CODE_SEARCH_ENABLED=false` and omits the `code_index_worker` process.
+This disables interactive search, replacement lookup for imported drafts,
+staff jobs and the refresh command. Upload classification can still use the
+last saved index for hints that match the court's live choices. Filers can
+choose from the court lists manually. Staging keeps search enabled.
+
+To resume, set `FILING_CODE_SEARCH_ENABLED=true` in `fly.production.toml`
+and restore this entry under `[processes]` before deploying.
+
+```toml
+code_index_worker = "uv run python manage.py refresh_filing_code_index --jurisdiction illinois --daily --retry-interval 900"
+```
+
+Check for pending staff jobs before restarting the worker. Verify a successful
+sync and the index timestamp before relying on search results.
+
 For routine health checks, recovery choices, ownership and escalation, use the
 [filing-code operating checklist](./filing-code-operations.md). The setup details
 below remain the reference for provisioning.
@@ -193,7 +207,7 @@ Eastern). Each day at `FILING_CODE_SYNC_TIME` in `FILING_CODE_SYNC_TIMEZONE`, th
 `code_index_worker` copies every court whose codes changed into LITEfile's own
 database, then rebuilds the search index for those courts. Set the time well
 after the proxy's update: Fly staging, which uses the test EFSP, runs at 21:30
-Eastern. Production should run at about 04:30. Keep one Machine running in the
+Eastern. When enabled, production runs at 04:30. Keep one Machine running in the
 `code_index_worker` process group.
 
 LITEfile connects with `EFSP_CODES_DATABASE_URL` and only ever reads. The court

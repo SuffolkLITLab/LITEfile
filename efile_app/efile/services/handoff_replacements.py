@@ -1,5 +1,6 @@
 """Explore indexed filing paths while preserving every saved classification."""
 
+from django.conf import settings
 from django.db import transaction
 
 from efile.models import FilingDocument, FilingDraft
@@ -14,7 +15,11 @@ def locked_choices(draft, document):
 
 def lookup_offered(draft, document):
     """New cases only, and only while some court choice is still missing."""
-    return draft.existing_case == ExistingCase.NEW and not all(locked_choices(draft, document).values())
+    return (
+        settings.FILING_CODE_SEARCH_ENABLED
+        and draft.existing_case == ExistingCase.NEW
+        and not all(locked_choices(draft, document).values())
+    )
 
 
 def compatible(draft, document, path):

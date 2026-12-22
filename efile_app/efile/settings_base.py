@@ -148,6 +148,8 @@ OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1/")
 # Base URL for EFSP-compatible APIs (Suffolk LIT Lab by default)
 # Override per environment with EFSP_URL env var
 EFSP_URL = os.getenv("EFSP_URL", "https://efile-test.suffolklitlab.org")
+# Interactive lookup and index maintenance. Uploads can still consult the saved index.
+FILING_CODE_SEARCH_ENABLED = os.getenv("FILING_CODE_SEARCH_ENABLED", "true").strip().lower() == "true"
 # Where filing codes come from: "database" copies them straight from the EFSP
 # proxy's codes database (read only); "bulk" and "legacy" use its HTTP API.
 FILING_CODE_SYNC_MODE = os.getenv("FILING_CODE_SYNC_MODE", "database")

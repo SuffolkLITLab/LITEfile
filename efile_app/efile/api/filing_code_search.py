@@ -6,6 +6,7 @@ import re
 from datetime import timedelta
 
 import requests
+from django.conf import settings
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -44,7 +45,7 @@ def filing_code_search(request):
     if not has_jurisdiction_login(request, jurisdiction):
         return JsonResponse({"error": "Sign in to this jurisdiction to search filing codes."}, status=403)
     initial = request.GET.get("existing_case", "no") != "yes"
-    index = current_index(jurisdiction)
+    index = current_index(jurisdiction) if settings.FILING_CODE_SEARCH_ENABLED else None
     if index is None:
         return JsonResponse({"error": "Code search is not available yet. Use the court lists to continue."}, status=503)
     if request.GET.get("path_id"):

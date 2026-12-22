@@ -28,6 +28,8 @@ kill_timeout = 300
   DOCUMENT_PREPARATION_ASYNC = "true"
   # Copy filing codes straight from the EFSP proxy's codes database, read
   # only. Set the connection with: fly secrets set EFSP_CODES_DATABASE_URL=...
+  # Keep the saved index for upload classification only. No index worker while paused.
+  FILING_CODE_SEARCH_ENABLED = "false"
   FILING_CODE_SYNC_MODE = "database"
   # Allow time for the production EFSP's overnight code refresh.
   FILING_CODE_SYNC_TIME = "04:30"
@@ -44,8 +46,6 @@ kill_timeout = 300
   app = "env DB_POOL_MAX_SIZE=4 uv run gunicorn efile.asgi:application -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000 --workers 2 --timeout 60 --graceful-timeout 290 --access-logfile - --error-logfile - --log-level info"
   extraction_worker = "uv run python manage.py process_document_extractions"
   preparation_worker = "uv run python manage.py process_document_preparations"
-  # Daily copy + index at FILING_CODE_SYNC_TIME, plus staff-requested resyncs and rebuilds.
-  code_index_worker = "uv run python manage.py refresh_filing_code_index --jurisdiction illinois --daily --retry-interval 900"
 
 [[restart]]
   # These workers poll the database queue and have no request-driven autostart.
