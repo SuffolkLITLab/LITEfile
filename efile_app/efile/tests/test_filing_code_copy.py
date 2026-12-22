@@ -186,3 +186,18 @@ def test_only_superusers_reach_the_filing_codes_page(client, django_user_model):
     assert client.get(reverse("litefile_staff:filing_codes")).status_code == 403
     assert client.post(reverse("litefile_staff:filing_codes"), {"kind": "resync"}).status_code == 403
     assert not FilingCodeJob.objects.exists()
+
+
+def test_paused_search_blocks_staff_and_worker_jobs(client, superuser, settings):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+
+    settings.FILING_CODE_SEARCH_ENABLED = False
+    client = verified_client(client, superuser)
+    url = reverse("litefile_staff:filing_codes")
+    assert client.get(url).status_code == 403
+    assert client.post(url, {"kind": "resync"}).status_code == 403
+    assert not FilingCodeJob.objects.exists()
+    for args in ([], ["--daily"], ["--rebuild"], ["--build-labels"]):
+        with pytest.raises(CommandError, match="maintenance is paused"):
+            call_command("refresh_filing_code_index", *args)

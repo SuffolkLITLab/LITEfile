@@ -6,6 +6,10 @@ sidebar_label: Filing-code operations
 
 # Operate filing-code synchronization and search
 
+The production configuration pauses interactive search and synchronization.
+Follow the [deployment instructions](./deployment.md#filing-code-search-index)
+before using this checklist to resume production sync.
+
 This checklist consolidates the existing [deployment instructions](./deployment.md#filing-code-search-index)
 and [storage decision note](https://github.com/SuffolkLITLab/LITEFile/blob/main/docs/developer-notes/filing-code-search-storage.md).
 It describes the October 13, 2026 implementation. Assign a code-sync operator,

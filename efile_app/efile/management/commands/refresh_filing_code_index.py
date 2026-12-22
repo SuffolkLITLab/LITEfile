@@ -76,6 +76,8 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if not settings.FILING_CODE_SEARCH_ENABLED:
+            raise CommandError("Filing code index maintenance is paused (FILING_CODE_SEARCH_ENABLED=false).")
         stop_on_sigterm()
         interval = options["interval"]
         if interval < 0:

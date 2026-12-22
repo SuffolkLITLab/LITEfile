@@ -73,7 +73,9 @@ def index(db):
     return index
 
 
-def test_search_uses_real_index_and_filters_court_stage_parents_and_stale_codes(index, search_args):
+@pytest.mark.parametrize("enabled", [True, False])
+def test_search_uses_real_index_and_filters_court_stage_parents_and_stale_codes(index, search_args, settings, enabled):
+    settings.FILING_CODE_SEARCH_ENABLED = enabled
     result = run_search(search_args)
     assert result["status"] == "ok"
     assert len(result["results"]) == 1

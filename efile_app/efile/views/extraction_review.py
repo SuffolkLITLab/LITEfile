@@ -2,6 +2,7 @@ import re
 from copy import copy
 
 from botocore.exceptions import BotoCoreError, ClientError
+from django.conf import settings
 from django.contrib import messages
 from django.db import transaction
 from django.shortcuts import redirect, render
@@ -454,7 +455,7 @@ def _extraction_review(request, jurisdiction):
         # Keep a confirmed side visible; otherwise ask here only when the
         # filing type suggests one. The checklist handles undecided sides.
         "filer_role": draft.filer_role,
-        "zip_shortcuts": _zip_shortcuts(request, draft, jurisdiction),
+        "zip_shortcuts": _zip_shortcuts(request, draft, jurisdiction) if settings.FILING_CODE_SEARCH_ENABLED else [],
     }
     suggested_existing_case = (
         "new"
@@ -546,6 +547,7 @@ def _extraction_review(request, jurisdiction):
         "path_question_open": not saved_path or chosen_existing_case != saved_path,
         "docket_number": docket_number,
         "extraction_context": extraction_context,
+        "filing_code_search_enabled": settings.FILING_CODE_SEARCH_ENABLED,
         "return_to": return_target(request),
     }
     if request.method == "POST" and chosen_existing_case == ExistingCase.EXISTING and context["filing_type_proposal"]:

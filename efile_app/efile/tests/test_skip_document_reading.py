@@ -106,3 +106,23 @@ def test_upload_window_offers_skip_and_cancel(client, extraction_draft):
     assert 'id="processing-skip-reading"' in content
     assert 'id="processing-cancel-upload"' in content
     assert 'data-phase="reading"' in content
+
+
+def test_paused_code_search_keeps_manual_choices(client, extraction_draft, settings):
+    settings.FILING_CODE_SEARCH_ENABLED = False
+    authorize(client, extraction_draft)
+    _lead(extraction_draft)
+    skip_document_extraction(extraction_draft)
+    with patch("efile.views.extraction_review._zip_shortcuts") as shortcuts:
+        review = client.get(reverse("extraction_review", args=["illinois"]))
+    shortcuts.assert_not_called()
+    assert review.status_code == 200
+    assert b'id="open-code-search"' not in review.content
+    assert b"filing-code-search.js" not in review.content
+    assert b'id="court-selector"' in review.content
+    assert b'id="case_type_code"' in review.content
+    with patch("efile.api.filing_code_search.current_index") as lookup:
+        for params in ({"q": "complaint"}, {"path_id": "1"}):
+            response = client.get(reverse("api:filing_code_search"), {"jurisdiction": "illinois", **params})
+            assert response.status_code == 503
+        lookup.assert_not_called()
