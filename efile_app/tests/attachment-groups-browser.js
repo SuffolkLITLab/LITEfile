@@ -74,12 +74,13 @@ async function main() {
         const roleInput = () => child.locator(useRadios ? ".attachment-parent-choices input:checked" : ".attachment-parent");
         await expect(child.locator('.filing-component-options input:checked')).toHaveValue("332");
         await expect(child.locator('.filing-component-options')).toBeHidden();
-        await expect(lead.locator(".document-name")).toHaveValue("Jordan Taylor Petition for Relief.pdf");
+        await expect(lead.locator(".document-name")).toHaveValue(config.suggestion);
         await expect(lead.locator(".document-name")).toHaveAccessibleDescription(/shorter name/);
-        await expect(lead.locator("header")).toContainText("Jordan_Taylor_Petition_for_Relief_Completed12.29.2026.pdf");
-        if (useRadios && process.env.FILENAME_SCREENSHOT_PATH) {
+        await expect(lead.locator("header")).toContainText(config.original);
+        const screenshotPath = useRadios ? process.env.FILENAME_SCREENSHOT_PATH : process.env.SCAN_SCREENSHOT_PATH;
+        if (screenshotPath) {
             await lead.screenshot({
-                path: process.env.FILENAME_SCREENSHOT_PATH
+                path: screenshotPath
             });
         }
         if (useRadios) {

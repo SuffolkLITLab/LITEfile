@@ -117,7 +117,9 @@ def test_suggestions_preserve_edits_and_reserve_later_names():
         assert not hasattr(document, "suggested_filename")
 
 
-@pytest.mark.parametrize("label", ["Exhibit-A", "Exhibit AA", "Attachment 12B", "Part II", "Proposed Order", "001234"])
+@pytest.mark.parametrize(
+    "label", ["Exhibit-A", "Exhibit AA", "Exhibit (1)", "Attachment 12B", "Part II", "Proposed Order", "001234"]
+)
 def test_suggestion_keeps_identifying_suffix(label):
     name = f"Defendant's motion to dismiss for lack of jurisdiction {label}.pdf"
     document = SimpleNamespace(
@@ -134,3 +136,84 @@ def test_repeated_separators_cannot_exhaust_suggestion_budget():
     for _ in range(12):
         suggestion = filing_filename(name, used, suggest=True)
         assert len(suggestion.encode("utf-16-le")) <= 100
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Microsoft Word - Amended Motion for Temporary Relief.pdf", "Amended Motion for Temporary Relief.pdf"),
+        (
+            "Copy of Signed Financial Affidavit of Jordan Taylor (1).pdf",
+            "Signed Financial Affidavit of Jordan Taylor.pdf",
+        ),
+        ("20261229_143022_Proposed_Order_for_Temporary_Relief.pdf", "Proposed Order for Temporary Relief.pdf"),
+        ("Amended_Answer_and_Counterclaim_FINAL_v3_PRINT_READY.pdf", "Amended Answer and Counterclaim.pdf"),
+        ("Copy of Microsoft Word - Final Judgment Signed_v2_PRINT_READY (2).pdf", "Final Judgment Signed.pdf"),
+        ("Copy of Motion for Final Judgment Exhibit 12B_FINAL_v3.pdf", "Motion for Final Judgment Exhibit 12B.pdf"),
+        ("Copy of Petition for Review 2026-12-29_PRINT_READY.pdf", "Petition for Review 2026-12-29.pdf"),
+    ],
+)
+def test_clean_long_export_names(name, expected):
+    assert len(name) > 50
+    doc = SimpleNamespace(document_type_confirmed=False, name=name, original_filename=name, preparation="unchanged")
+    suggest_document_names([doc])
+    assert doc.suggested_filename == expected
+    assert doc.name == doc.original_filename == name
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Microsoft Word - Motion to Dismiss.pdf",
+        "Copy of Financial Affidavit (1).pdf",
+        "20261229_143022_Summons.pdf",
+        "Answer_FINAL_v3_PRINT_READY.pdf",
+        "Scan_20261229_001.pdf",
+        "Copy of " + "a" * 38 + ".pdf",
+    ],
+)
+def test_export_markers_on_names_that_fit_are_untouched(name):
+    assert len(name) <= 50
+    doc = SimpleNamespace(document_type_confirmed=False, name=name, original_filename=name, preparation="unchanged")
+    suggest_document_names([doc], lead_title="Motion")
+    assert not hasattr(doc, "suggested_filename")
+
+
+@pytest.mark.parametrize(
+    ("role", "parent", "filing_type", "expected"),
+    [
+        ("lead", None, "Affidavit", "Affidavit.pdf"),
+        ("lead", None, "", "Motion for Relief.pdf"),
+        ("lead", None, "Initial Filing", "Motion for Relief.pdf"),
+        ("supporting", None, "Affidavit", "Affidavit.pdf"),
+        ("supporting", None, "", None),
+        ("supporting", 1, "Affidavit", None),
+    ],
+)
+def test_long_scans_use_only_their_own_title(role, parent, filing_type, expected):
+    name = "Scan_20261229_143022_00000000000000000000000000000001.pdf"
+    doc = SimpleNamespace(
+        name=name,
+        original_filename=name,
+        preparation="unchanged",
+        document_type_confirmed=False,
+        role=role,
+        attached_to_id=parent,
+        filing_type_code="A" if filing_type else "",
+        filing_type_name=filing_type,
+    )
+    suggest_document_names([doc], lead_title="Motion for Relief")
+    if expected:
+        assert doc.suggested_filename == expected
+    else:
+        assert doc.suggested_filename.startswith("Scan ")
+        assert len(doc.suggested_filename) <= 50
+
+
+@pytest.mark.parametrize("citation", ["Rule 12(b)(6)", "Section 2-619(a)(9)"])
+def test_citation_is_not_a_download_copy_number(citation):
+    name = f"Defendant's Motion to Dismiss Pursuant to {citation}.pdf"
+    doc = SimpleNamespace(document_type_confirmed=False, name=name, original_filename=name, preparation="unchanged")
+    suggest_document_names([doc])
+    assert doc.suggested_filename.endswith(citation + ".pdf")
+    assert len(doc.suggested_filename) <= 50

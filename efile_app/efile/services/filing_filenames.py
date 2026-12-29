@@ -12,10 +12,15 @@ _SUGGESTED_STEM_UNITS = 36
 _COMPLETION_STAMP = re.compile(
     r"(?:[ _-]+(?i:completed)|(?<=[a-z])Completed)[ _-]*[0-9]{1,2}[.-][0-9]{1,2}[.-][0-9]{4}$"
 )
+_EXPORT_PREFIX = re.compile(r"^(?:microsoft word +[-–—] +|copy of +|(?:19|20)[0-9]{6}[ -][0-9]{6}[ -]+)", re.I)
+# Only a separated "(1)" looks like a duplicate. Preserve citations like 12(b)(6).
+_EXPORT_SUFFIX = re.compile(r"(?:[ -]+(?:final|v[0-9]+|print[ -]ready)| \([1-9][0-9]{0,2}\))$", re.I)
+_SCANNER_NAME = re.compile(r"(?:scan(?:ned)?(?: document)?|img|image|document)[ .()0-9-]+", re.I)
 _TRAILING_CONNECTORS = re.compile(r"(?: (?:a|an|and|for|in|of|or|the|to))+$", re.I)
 _IDENTIFIER_ENDING = re.compile(
-    r"\b(?:exhibit|attachment|part)[ -][a-z0-9]{1,6}$"
-    r"|\b(?:proposed order|signed order|proof of service)$"
+    r"\b(?:exhibit|attachment|part)[ -](?:[a-z0-9]{1,6}|\([0-9]{1,6}\))$"
+    r"|\b(?:rule |section )?[0-9][0-9.-]{0,10}(?:\([a-z0-9]{1,4}\)){1,4}$"
+    r"|\b(?:proposed order|signed order|proof of service|amended|proposed|signed)$"
     r"|(?<![0-9])\(?[0-9]{1,12}(?:[.-][0-9]{1,4}){0,2}\)?$",
     re.I,
 )
@@ -64,10 +69,32 @@ def _title_prefix(stem, budget):
     return head.rstrip(" ._-")
 
 
-def _suggested_stem(stem, budget):
-    title = _COMPLETION_STAMP.sub("", stem) or stem
-    title = " ".join(title.replace("_", " ").split())
-    # Keep a complete title if removing the completion stamp was enough.
+def _upload_title(name, document, lead_title):
+    """Remove stacked export markers only at the edges of an overlong upload."""
+    stem = name[:-4] if name.lower().endswith(".pdf") else name
+    title = " ".join(stem.replace("_", " ").split())
+    while title:
+        shorter = _EXPORT_PREFIX.sub("", title)
+        if not re.search(r"\b(?:exhibit|attachment|part) \([0-9]+\)$", shorter, re.I):
+            shorter = _EXPORT_SUFFIX.sub("", shorter)
+        shorter = _COMPLETION_STAMP.sub("", shorter).strip(" -")
+        if not shorter or shorter == title:
+            break
+        title = shorter
+
+    # A generic scan has no meaningful words to keep. An attachment can
+    # share its parent's filing code, so never infer its title from that code.
+    if _SCANNER_NAME.fullmatch(title) and not document.attached_to_id:
+        filing_type = document.filing_type_name.strip()
+        if document.filing_type_code and filing_type.casefold() not in {"", "other", "initial filing", "miscellaneous"}:
+            return filing_type
+        if document.role == "lead" and isinstance(lead_title, str) and lead_title.strip():
+            return lead_title.strip()
+    return title
+
+
+def _suggested_stem(title, budget):
+    # Keep a complete title when the cleanup alone was enough.
     if _units(title) <= budget:
         return title or "Document"
     ending = _IDENTIFIER_ENDING.search(title)
@@ -94,7 +121,7 @@ def filing_filename(name, used, *, suggest=False):
         number += 1
 
 
-def suggest_document_names(documents):
+def suggest_document_names(documents, *, lead_title=""):
     """Prefill Organize only for long upload defaults, preserving saved edits and handoff titles."""
     used = set()
     candidates = []
@@ -110,4 +137,5 @@ def suggest_document_names(documents):
             filing_filename(name, used)
 
     for document, name in candidates:
-        document.suggested_filename = filing_filename(name, used, suggest=True)
+        title = _upload_title(name, document, lead_title)
+        document.suggested_filename = filing_filename(title, used, suggest=True)

@@ -289,7 +289,7 @@ def organize_documents(request, jurisdiction):
             }
         )
 
-    suggest_document_names(documents)
+    suggest_document_names(documents, lead_title=(draft.extracted_guesses or {}).get("document title"))
     for document in documents:
         document.optional_services_json = json.dumps(document.requested_optional_services or [])
     jurisdiction_config = config_loader.load_jurisdiction_config(jurisdiction) or {}
