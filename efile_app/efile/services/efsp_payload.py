@@ -15,6 +15,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 from efile.services.efsp_validation import party_validation, validate_party
+from efile.services.filing_filenames import filing_filename
 from efile.utils.efsp_security import validated_code, validated_jurisdiction
 from efile.utils.s3_upload_handler import S3UploadHandler
 
@@ -206,6 +207,7 @@ def bind_filing_documents(payload, draft):
         raise PayloadValidationError("The documents changed. Reload Review before continuing.")
     handler = S3UploadHandler()
     rebuilt = []
+    used_filenames = set()
     for bundle, document in zip(bundles, documents, strict=True):
         if not isinstance(bundle, dict) or not document.s3_key:
             raise PayloadValidationError("Replace the unavailable PDF before continuing.")
@@ -221,7 +223,7 @@ def bind_filing_documents(payload, draft):
             {
                 "proxy_enabled": True,
                 "data_url": url,
-                "filename": document.name,
+                "filename": filing_filename(document.name, used_filenames),
                 "filing_type": document.filing_type_code,
                 "document_type": document.document_type_code,
                 "filing_component": document.filing_component_code,

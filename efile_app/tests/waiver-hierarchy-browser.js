@@ -72,6 +72,7 @@ async function main() {
         await page.locator("#submitButton").click();
         await expect(page.locator("#confirm-filing")).toBeVisible();
         await expect(page.locator(".workflow-card")).toContainText(config.expectedName);
+        await expect(page.locator(".review-document-list")).toContainText("File name sent to the court: Application for waiver of court-12.29.2026.pdf");
         await shot("review");
         await page.locator("#confirm-filing").check();
         const submitted = page.waitForResponse(response => response.url().includes("/api/submit-final-filing/"));

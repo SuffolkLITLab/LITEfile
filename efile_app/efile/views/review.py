@@ -12,6 +12,7 @@ from efile.services.extracted_parties import party_display_name
 from efile.services.fee_quotes import fee_inputs_token, fee_quote_summary
 from efile.services.fee_surcharges import matching_exemption
 from efile.services.filing_availability import draft_unavailable_message, unavailable_response
+from efile.services.filing_filenames import filing_filename
 from efile.services.filing_plans import documents_missing_from_envelope
 from efile.services.people import get_case_questions
 from efile.services.service_contacts import saved_service, scope
@@ -88,11 +89,11 @@ def case_review(request, jurisdiction):
     filer = next((party for party in parties if party.role == "filer"), None)
     other_parties = [party for party in parties if party.role != "filer"]
     documents = (
-        FilingDocument.objects.filter(draft=draft)
-        .select_related("attached_to")
-        .order_by("role", "sort_order", "created_at")
+        FilingDocument.objects.filter(draft=draft).select_related("attached_to").order_by("role", "sort_order", "pk")
     )
+    used_filenames = set()
     for document in documents:
+        document.court_filename = filing_filename(document.name, used_filenames)
         document.service_summary = [
             {"name": item.get("name") or item.get("code", ""), "quantity": item.get("multiplier", 1)}
             if isinstance(item, dict)

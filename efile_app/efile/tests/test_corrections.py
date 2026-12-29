@@ -403,6 +403,7 @@ def test_native_copy_renews_urls_from_owned_keys(original, monkeypatch):
 
     revision = create_correction(original, {"status": "returned"})
     monkeypatch.setattr("efile.utils.s3_upload_handler.S3UploadHandler._ensure_initialized", lambda self: True)
+    revision.documents.update(name="SampleLastNameAnswerorResponseCompleted12.29.2026.pdf")
     calls = []
 
     def renewed(self, key, expiration=604800):
@@ -415,6 +416,7 @@ def test_native_copy_renews_urls_from_owned_keys(original, monkeypatch):
     refresh_correction_documents(payload, revision)
     assert payload["al_court_bundle"][0]["data_url"] == "https://example.invalid/renewed"
     assert payload["al_court_bundle"][0]["filing_type"] == "petition"
+    assert payload["al_court_bundle"][0]["filename"] == "SampleLastNameAnswerorResponse-12.29.2026.pdf"
     assert calls == ["owned/original.pdf", "owned/original.pdf"]
 
 

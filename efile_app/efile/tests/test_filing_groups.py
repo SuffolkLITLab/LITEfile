@@ -169,6 +169,8 @@ def test_organize_saves_and_review_shows_parent(client, grouped):
 def test_fee_and_submission_use_same_grouped_payload(grouped, monkeypatch, settings):
     draft, lead, child = grouped
     settings.EFSP_TEST_DOCUMENT_URL = ""
+    original_name = "Application for waiver of court fees completed 12.29.2026.PDF"
+    draft.documents.update(name=original_name)
     draft.court_code = "winnebago"
     draft.save()
     monkeypatch.setattr("efile.services.existing_cases.reconcile_case_parties", lambda *a, **kw: None)
@@ -182,7 +184,12 @@ def test_fee_and_submission_use_same_grouped_payload(grouped, monkeypatch, setti
     submission = prepare_efile_payload(deepcopy(original), "illinois", "winnebago", draft=draft)
     assert fee == submission
     assert len(submission["al_court_bundle"]) == 1
-    assert len(submission["al_court_bundle"][0]["elements"]) == 2
+    elements = submission["al_court_bundle"][0]["elements"]
+    assert [item["filename"] for item in elements] == [
+        "Application for waiver of court-12.29.2026.pdf",
+        "Application for waiver of court-12.29.2026-2.pdf",
+    ]
+    assert draft.documents.filter(name=original_name).count() == 2
 
 
 def test_correction_copy_remaps_attachment_parent(grouped):
