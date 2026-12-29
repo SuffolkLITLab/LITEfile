@@ -93,7 +93,7 @@ def case_review(request, jurisdiction):
     )
     used_filenames = set()
     for document in documents:
-        document.court_filename = filing_filename(document.name, used_filenames)
+        document.court_filename = filing_filename(document.name or document.original_filename, used_filenames)
         document.service_summary = [
             {"name": item.get("name") or item.get("code", ""), "quantity": item.get("multiplier", 1)}
             if isinstance(item, dict)

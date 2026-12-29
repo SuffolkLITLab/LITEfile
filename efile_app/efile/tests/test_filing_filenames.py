@@ -14,7 +14,16 @@ from efile.services.filing_filenames import filing_filename
             "SampleLastNameAnswerorResponse-12.29.2026.pdf",
         ),
         ("A" * 46 + ".PDF", "A" * 46 + ".pdf"),
-        ("Order.PdF.", "Order.pdf"),
+        ("Order.PdF .", "Order.pdf"),
+        (
+            "Plaintiffs Response to Defendants First Interrogatories.pdf",
+            "Plaintiffs Response to-Interrogatories.pdf",
+        ),
+        (
+            "plaintiffs-supplemental-motion-for-relief-exhibit-12.pdf",
+            "plaintiffs-supplemental-motion-for-exhibit-12.pdf",
+        ),
+        ("Motion for relief from judgment filed on 2026-12-29.pdf", "Motion for relief from judgment-2026-12-29.pdf"),
         ("Motion 12/29/2026", "Motion 12-29-2026.pdf"),
         ("Motion\nfor relief.pdf", "Motion for relief.pdf"),
         ("", "Document.pdf"),

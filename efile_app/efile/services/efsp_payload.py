@@ -223,7 +223,7 @@ def bind_filing_documents(payload, draft):
             {
                 "proxy_enabled": True,
                 "data_url": url,
-                "filename": filing_filename(document.name, used_filenames),
+                "filename": filing_filename(document.name or document.original_filename, used_filenames),
                 "filing_type": document.filing_type_code,
                 "document_type": document.document_type_code,
                 "filing_component": document.filing_component_code,

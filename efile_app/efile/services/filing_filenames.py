@@ -7,7 +7,7 @@ import unicodedata
 # appends a lowercase .pdf. This limit applies even without a court regex.
 MAX_FILENAME_UNITS = 50
 # Also recognize run-together names such as AnswerOrResponseCompleted12.29.2026.
-_WORD_BREAK = re.compile(r"[ _]|(?<=[a-z])(?=[A-Z0-9])")
+_WORD_BREAK = re.compile(r"[ _]|(?<![0-9])-|(?<=[a-z])(?=[A-Z0-9])")
 
 
 def _units(value):
@@ -27,6 +27,12 @@ def _shorten(stem, budget):
         boundary = _WORD_BREAK.search(stem, tail_start)
         if boundary:
             tail = stem[boundary.start() :]
+        else:
+            # Preserve a long final word like "Interrogatories" when it
+            # still leaves at least half the budget for the title.
+            last_word = re.split(r"[ _-]", stem)[-1]
+            if _units(last_word) <= budget // 2:
+                tail = last_word
     tail = tail.lstrip(" ._-")
     head_budget = budget - (1 if tail else 0) - _units(tail)
     head = encoded[: head_budget * 2].decode("utf-16-le", errors="ignore")
@@ -41,7 +47,7 @@ def _shorten(stem, budget):
 def filing_filename(name, used):
     """Allocate a stable PDF name in draft order, including any collision suffix."""
     stem = unicodedata.normalize("NFC", name).replace("\\", "-").replace("/", "-")
-    stem = "".join(c if c.isprintable() else " " for c in stem).strip().rstrip(".")
+    stem = "".join(c if c.isprintable() else " " for c in stem).strip().rstrip(" .")
     if stem.lower().endswith(".pdf"):
         stem = stem[:-4]
     stem = stem.strip(" ._-") or "Document"

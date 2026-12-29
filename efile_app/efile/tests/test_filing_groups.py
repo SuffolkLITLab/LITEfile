@@ -166,6 +166,16 @@ def test_organize_saves_and_review_shows_parent(client, grouped):
     assert b"Attachment to: petition.pdf" in page.content
 
 
+def test_review_shows_same_duplicate_names_as_bound_documents(client, grouped, monkeypatch):
+    draft, lead, child = grouped
+    draft.selected_payment_account_id = "test-payment"
+    draft.save()
+    draft.documents.update(name="Application for waiver of court fees completed 12.29.2026.PDF")
+    page = client.get(reverse("case_review", args=["illinois"]))
+    for item in payload(draft, monkeypatch)["al_court_bundle"]:
+        assert f"File name sent to the court: {item['filename']}".encode() in page.content
+
+
 def test_fee_and_submission_use_same_grouped_payload(grouped, monkeypatch, settings):
     draft, lead, child = grouped
     settings.EFSP_TEST_DOCUMENT_URL = ""
