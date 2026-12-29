@@ -14,9 +14,9 @@ _COMPLETION_STAMP = re.compile(
 )
 _TRAILING_CONNECTORS = re.compile(r"(?: (?:a|an|and|for|in|of|or|the|to))+$", re.I)
 _IDENTIFIER_ENDING = re.compile(
-    r"\b(?:exhibit|attachment|part)[ -]+[a-z0-9]{1,6}$"
+    r"\b(?:exhibit|attachment|part)[ -][a-z0-9]{1,6}$"
     r"|\b(?:proposed order|signed order|proof of service)$"
-    r"|\(?[0-9]{1,4}(?:[.-][0-9]{1,4}){0,2}\)?$",
+    r"|(?<![0-9])\(?[0-9]{1,12}(?:[.-][0-9]{1,4}){0,2}\)?$",
     re.I,
 )
 # Also recognize run-together names such as AnswerOrResponseCompleted12.29.2026.
@@ -71,7 +71,7 @@ def _suggested_stem(stem, budget):
     if _units(title) <= budget:
         return title or "Document"
     ending = _IDENTIFIER_ENDING.search(title)
-    tail = ending.group() if ending else ""
+    tail = ending.group() if ending and _units(ending.group()) < budget else ""
     prefix = _title_prefix(title, min(_SUGGESTED_STEM_UNITS, budget - _units(tail) - 1))
     return "-".join(filter(None, (_TRAILING_CONNECTORS.sub("", prefix), tail))) or "Document"
 

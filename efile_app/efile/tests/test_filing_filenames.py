@@ -117,7 +117,7 @@ def test_suggestions_preserve_edits_and_reserve_later_names():
         assert not hasattr(document, "suggested_filename")
 
 
-@pytest.mark.parametrize("label", ["Exhibit-A", "Exhibit AA", "Attachment 12B", "Part II", "Proposed Order"])
+@pytest.mark.parametrize("label", ["Exhibit-A", "Exhibit AA", "Attachment 12B", "Part II", "Proposed Order", "001234"])
 def test_suggestion_keeps_identifying_suffix(label):
     name = f"Defendant's motion to dismiss for lack of jurisdiction {label}.pdf"
     document = SimpleNamespace(
@@ -126,3 +126,11 @@ def test_suggestion_keeps_identifying_suffix(label):
     suggest_document_names([document])
     assert document.suggested_filename.endswith(label + ".pdf")
     assert len(document.suggested_filename) <= 50
+
+
+def test_repeated_separators_cannot_exhaust_suggestion_budget():
+    name = "Motion_Exhibit" + "-" * 60 + "A.pdf"
+    used = set()
+    for _ in range(12):
+        suggestion = filing_filename(name, used, suggest=True)
+        assert len(suggestion.encode("utf-16-le")) <= 100
