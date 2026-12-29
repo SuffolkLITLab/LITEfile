@@ -94,17 +94,24 @@
                             </div>
                         </header>
                         <div class="organize-card__fields">
-                            <label class="form-field">
-                                <span>{% translate "Document name" %}</span>
-                                <input class="form-control document-name"
-                                       value="{{ document.name|default:document.original_filename }}"
-                                       maxlength="255"
-                                       {% if document_name_help %}aria-describedby="document-name-help-{{ document.pk }}"{% endif %}
-                                       required />
-                            </label>
-                            {% if document_name_help %}
-                                <small class="form-help" id="document-name-help-{{ document.pk }}">{{ document_name_help }}</small>
-                            {% endif %}
+                            <div>
+                                <label class="form-field d-block">
+                                    <span>{% translate "Document name" %}</span>
+                                    <input class="form-control document-name"
+                                           value="{{ document.suggested_filename|default:document.name|default:document.original_filename }}"
+                                           maxlength="255"
+                                           {% if document_name_help or document.suggested_filename %}aria-describedby="document-name-help-{{ document.pk }}"{% endif %}
+                                           required />
+                                </label>
+                                {% if document_name_help or document.suggested_filename %}
+                                    <small class="form-help" id="document-name-help-{{ document.pk }}">
+                                        {% if document.suggested_filename %}
+                                            {% translate "We suggested a shorter name to fit the court’s 50-character limit. You can change it." %}
+                                        {% endif %}
+                                        {{ document_name_help }}
+                                    </small>
+                                {% endif %}
+                            </div>
                             {% if document.role == "lead" %}<p class="filing-suggestion-message" role="status" hidden></p>{% endif %}
                             <div class="form-field">
                                 <span id="document-role-label-{{ document.pk }}">{% translate "Document role" %}</span>

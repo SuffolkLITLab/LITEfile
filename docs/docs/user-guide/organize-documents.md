@@ -32,6 +32,9 @@ only a guide. It does not mean your filing is complete or correct.
 For each file:
 
 1. **Document name:** Give it a clear name, like *Small Claims Complaint*.
+   If the uploaded name is too long, LITEfile suggests a shorter one. Check
+   that it still identifies the right document. You can edit it before saving.
+   The court allows 50 characters including `.pdf`.
 2. **Document role:** Choose **Lead document** for a document with its own filing
    code, or **Attachment to: [document name]** for a PDF included with that lead
    document. You can submit multiple lead documents together.

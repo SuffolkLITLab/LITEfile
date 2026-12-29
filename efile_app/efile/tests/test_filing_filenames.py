@@ -1,8 +1,10 @@
 """The proxy counts UTF-16 units, including its required lowercase extension."""
 
+from types import SimpleNamespace
+
 import pytest
 
-from efile.services.filing_filenames import filing_filename
+from efile.services.filing_filenames import filing_filename, suggest_document_names
 
 
 @pytest.mark.parametrize(
@@ -59,3 +61,68 @@ def test_collision_with_existing_number_and_unicode_equivalent():
     assert filing_filename("Café-2.pdf", used) == "Café-2.pdf"
     assert filing_filename("Café.pdf", used) == "Café.pdf"
     assert filing_filename("cafe\u0301.PDF", used) == "café-3.pdf"
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("JordanTaylorAnswerOrResponseCompleted12.29.2026.pdf", "JordanTaylorAnswerOrResponse.pdf"),
+        ("Jordan_Taylor_Answer_or_Response_Completed12.29.2026.pdf", "Jordan Taylor Answer or Response.pdf"),
+        ("Motion for a continuance of the initial hearing Exhibit A.pdf", "Motion for a continuance-Exhibit A.pdf"),
+        (
+            "Plaintiff's signed affidavit in support of motion 2026-12-29.pdf",
+            "Plaintiff's signed affidavit-2026-12-29.pdf",
+        ),
+        (
+            "Motion for leave to submit additional evidence in support of the petition.pdf",
+            "Motion for leave to submit.pdf",
+        ),
+        ("😀" * 24 + ".pdf", "😀" * 18 + ".pdf"),
+    ],
+)
+def test_short_upload_suggestions(name, expected):
+    document = SimpleNamespace(
+        document_type_confirmed=False, name=name, original_filename=name, preparation="unchanged"
+    )
+    suggest_document_names([document])
+    assert document.suggested_filename == expected
+    assert document.name == document.original_filename == name
+
+
+def test_suggestions_preserve_edits_and_reserve_later_names():
+    title = "Application for waiver of court fees"
+    name = title + " completed 12.29.2026.pdf"
+    converted = SimpleNamespace(
+        document_type_confirmed=False, name="", original_filename=name[:-4] + ".docx", preparation="converted"
+    )
+    duplicate = SimpleNamespace(
+        document_type_confirmed=False, name=name, original_filename=name, preparation="flattened"
+    )
+    short = SimpleNamespace(
+        document_type_confirmed=False, name=title + ".pdf", original_filename=title + ".pdf", preparation="unchanged"
+    )
+    edited = SimpleNamespace(
+        document_type_confirmed=False, name=name, original_filename="form.pdf", preparation="unchanged"
+    )
+    exact = SimpleNamespace(
+        document_type_confirmed=False,
+        name="a" * 46 + ".pdf",
+        original_filename="a" * 46 + ".pdf",
+        preparation="unchanged",
+    )
+    suggest_document_names([converted, duplicate, short, edited, exact])
+    assert converted.suggested_filename == title + "-2.pdf"
+    assert duplicate.suggested_filename == title + "-3.pdf"
+    for document in (short, edited, exact):
+        assert not hasattr(document, "suggested_filename")
+
+
+@pytest.mark.parametrize("label", ["Exhibit-A", "Exhibit AA", "Attachment 12B", "Part II", "Proposed Order"])
+def test_suggestion_keeps_identifying_suffix(label):
+    name = f"Defendant's motion to dismiss for lack of jurisdiction {label}.pdf"
+    document = SimpleNamespace(
+        document_type_confirmed=False, name=name, original_filename=name, preparation="unchanged"
+    )
+    suggest_document_names([document])
+    assert document.suggested_filename.endswith(label + ".pdf")
+    assert len(document.suggested_filename) <= 50

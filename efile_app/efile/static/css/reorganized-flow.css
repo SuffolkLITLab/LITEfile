@@ -1183,8 +1183,10 @@
     font-size: 1.4rem;
 }
 
+.main-document-choice strong,
 .organize-card__header strong {
     display: block;
+    overflow-wrap: anywhere;
 }
 
 /* The document's place in the filing, with any reorder buttons beside it. */

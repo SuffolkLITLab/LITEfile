@@ -19,6 +19,8 @@ __all__ = ["document_draft", "grouped"]
 @pytest.mark.parametrize("document_count", [2, 6])
 def test_attachment_choices_and_parent_code_changes(live_server, client, grouped, tmp_path, document_count):
     draft, lead, child = grouped
+    lead.name = lead.original_filename = "Jordan_Taylor_Petition_for_Relief_Completed12.29.2026.pdf"
+    lead.save()
     child.attached_to = None
     child.filing_component_code = "332"
     child.courtesy_copy_email = "test@example.org"
@@ -53,6 +55,8 @@ def test_attachment_choices_and_parent_code_changes(live_server, client, grouped
     assert result.returncode == 0, result.stdout + result.stderr
     child.refresh_from_db()
     lead.refresh_from_db()
+    assert lead.name == "Renamed lead"
+    assert lead.original_filename == "Jordan_Taylor_Petition_for_Relief_Completed12.29.2026.pdf"
     assert child.attached_to_id == lead.pk
     assert child.filing_type_code == lead.filing_type_code == "exhibit"
     assert child.filing_component_code == "331"
