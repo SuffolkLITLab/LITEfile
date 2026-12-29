@@ -172,8 +172,17 @@ def test_review_shows_same_duplicate_names_as_bound_documents(client, grouped, m
     draft.save()
     draft.documents.update(name="Application for waiver of court fees completed 12.29.2026.PDF")
     page = client.get(reverse("case_review", args=["illinois"]))
+    reviewed = {doc.s3_key: doc.court_filename for doc in page.context["documents"]}
     for item in payload(draft, monkeypatch)["al_court_bundle"]:
+        assert reviewed[item["data_url"].removeprefix("https://storage.example/")] == item["filename"]
         assert f"File name sent to the court: {item['filename']}".encode() in page.content
+
+    lead.name = ""
+    lead.original_filename = "Original.pdf"
+    lead.save()
+    page = client.get(reverse("case_review", args=["illinois"]))
+    assert b"Original.pdf" in page.content
+    assert b"File name sent to the court: Original.pdf" not in page.content
 
 
 def test_fee_and_submission_use_same_grouped_payload(grouped, monkeypatch, settings):

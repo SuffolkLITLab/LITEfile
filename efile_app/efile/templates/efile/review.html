@@ -109,7 +109,7 @@
                             <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
                             <div>
                                 <strong>{{ document.name|default:document.original_filename }}</strong>
-                                {% if document.court_filename != document.name %}
+                                {% if document.court_filename != document.name|default:document.original_filename %}
                                     <small>{% blocktranslate with name=document.court_filename %}File name sent to the court: {{ name }}{% endblocktranslate %}</small>
                                 {% endif %}
                                 {% if document.attached_to_id %}
