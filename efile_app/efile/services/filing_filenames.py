@@ -17,10 +17,13 @@ _EXPORT_PREFIX = re.compile(r"^(?:microsoft word +[-–—] +|copy of +|(?:19|20
 _EXPORT_SUFFIX = re.compile(r"(?:[ -]+(?:final|v[0-9]+|print[ -]ready)| \([1-9][0-9]{0,2}\))$", re.I)
 _SCANNER_NAME = re.compile(r"(?:scan(?:ned)?(?: document)?|img|image|document)[ .()0-9-]+", re.I)
 _TRAILING_CONNECTORS = re.compile(r"(?: (?:a|an|and|for|in|of|or|the|to))+$", re.I)
-_IDENTIFIER_ENDING = re.compile(
+_LABELED_ENDING = re.compile(
     r"\b(?:exhibit|attachment|part)[ -](?:[a-z0-9]{1,6}|\([0-9]{1,6}\))$"
-    r"|\b(?:rule |section )?[0-9][0-9.-]{0,10}(?:\([a-z0-9]{1,4}\)){1,4}$"
-    r"|\b(?:proposed order|signed order|proof of service|amended|proposed|signed)$"
+    r"|\b(?:rule |section )?[0-9][0-9.-]{0,10}(?: ?\([a-z0-9]{1,4}\)){1,4}$",
+    re.I,
+)
+_IDENTIFIER_ENDING = re.compile(
+    r"\b(?:proposed order|signed order|proof of service|amended|proposed|signed)$"
     r"|(?<![0-9])\(?[0-9]{1,12}(?:[.-][0-9]{1,4}){0,2}\)?$",
     re.I,
 )
@@ -75,7 +78,7 @@ def _upload_title(name, document, lead_title):
     title = " ".join(stem.replace("_", " ").split())
     while title:
         shorter = _EXPORT_PREFIX.sub("", title)
-        if not re.search(r"\b(?:exhibit|attachment|part) \([0-9]+\)$", shorter, re.I):
+        if not _LABELED_ENDING.search(shorter):
             shorter = _EXPORT_SUFFIX.sub("", shorter)
         shorter = _COMPLETION_STAMP.sub("", shorter).strip(" -")
         if not shorter or shorter == title:
@@ -97,7 +100,7 @@ def _suggested_stem(title, budget):
     # Keep a complete title when the cleanup alone was enough.
     if _units(title) <= budget:
         return title or "Document"
-    ending = _IDENTIFIER_ENDING.search(title)
+    ending = _LABELED_ENDING.search(title) or _IDENTIFIER_ENDING.search(title)
     tail = ending.group() if ending and _units(ending.group()) < budget else ""
     prefix = _title_prefix(title, min(_SUGGESTED_STEM_UNITS, budget - _units(tail) - 1))
     return "-".join(filter(None, (_TRAILING_CONNECTORS.sub("", prefix), tail))) or "Document"

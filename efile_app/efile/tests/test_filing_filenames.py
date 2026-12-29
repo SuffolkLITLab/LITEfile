@@ -210,7 +210,7 @@ def test_long_scans_use_only_their_own_title(role, parent, filing_type, expected
         assert len(doc.suggested_filename) <= 50
 
 
-@pytest.mark.parametrize("citation", ["Rule 12(b)(6)", "Section 2-619(a)(9)"])
+@pytest.mark.parametrize("citation", ["Rule 12(b)(6)", "Rule 12 (b) (6)", "Section 2-619(a)(9)"])
 def test_citation_is_not_a_download_copy_number(citation):
     name = f"Defendant's Motion to Dismiss Pursuant to {citation}.pdf"
     doc = SimpleNamespace(document_type_confirmed=False, name=name, original_filename=name, preparation="unchanged")
