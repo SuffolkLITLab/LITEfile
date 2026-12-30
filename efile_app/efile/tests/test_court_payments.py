@@ -436,7 +436,7 @@ def test_quote_arriving_while_removal_is_being_confirmed(client, draft, proxy, m
     from django.test import Client
 
     from efile.services.payment_accounts import removable_payment_account
-    from efile.services.payment_operations import fee_calculation
+    from efile.services.payment_operations import payment_reservation
 
     verified, publish = Event(), Event()
 
@@ -460,7 +460,7 @@ def test_quote_arriving_while_removal_is_being_confirmed(client, draft, proxy, m
         removal = pool.submit(remove)
         try:
             assert verified.wait(10)
-            with fee_calculation("illinois", "pay-123"):
+            with payment_reservation("illinois", "pay-123"):
                 publish.set()
                 assert removal.result(timeout=10) == 202
                 process_payment_removals()
@@ -469,3 +469,30 @@ def test_quote_arriving_while_removal_is_being_confirmed(client, draft, proxy, m
             publish.set()
         process_payment_removals()
         delete.assert_called_once()
+
+
+@pytest.mark.django_db
+def test_removal_waits_for_final_filing_post(client, draft, proxy):
+    record_fee_quote(draft, "12.00", [])
+    original_post = requests.post
+
+    def submit(url, **kwargs):
+        assert client.delete(reverse("api:delete_payment_account", args=["pay-123"])).status_code == 202
+        process_payment_removals()
+        remove.assert_not_called()
+        return original_post(url, **kwargs)
+
+    with (
+        patch("efile.views.session_api.prepare_efile_payload"),
+        patch("requests.post", side_effect=submit),
+        patch("requests.delete", return_value=response({}, 204)) as remove,
+    ):
+        result = client.post(
+            reverse("submit_final_filing"),
+            accepted_submission(draft, efile_data={"al_court_bundle": {}}),
+            content_type="application/json",
+        )
+        assert result.status_code == 200, result.content
+        assert proxy["posts"]
+        process_payment_removals()
+        remove.assert_called_once()

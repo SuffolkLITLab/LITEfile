@@ -642,3 +642,31 @@ test("losing the session while a confirmed removal is pending shows the retry no
     assert.equal(node("removal-error").hidden, false);
     assert.equal(payment.removalTimer, null);
 });
+test("a failed removal can be retried without triggering another automatic quote", async () => {
+    const {
+        payment,
+        apiUtils,
+        node
+    } = pageHarness();
+    node("selected-payment-account-id").textContent = '"old"';
+    apiUtils.fetchJSON = async () => ({
+        success: true,
+        removal_status: {
+            pending: false,
+            failed: true
+        },
+        data: [{
+            paymentAccountID: "old",
+            cardLast4: "4242"
+        }]
+    });
+    let quotes = 0;
+    payment.selectAndQuote = async () => {
+        quotes++;
+    };
+    await payment.choosePaidAccount(payment.quoteRequestId);
+    assert.equal(quotes, 0);
+    assert.match(node("paymentMethodsContainer").innerHTML, /4242/);
+    assert.doesNotMatch(node("paymentMethodsContainer").innerHTML, / checked/);
+    assert.equal(node("removal-error").hidden, false);
+});

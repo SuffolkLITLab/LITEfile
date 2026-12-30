@@ -122,6 +122,10 @@ def remove_payment_account(jurisdiction, token, account_id, *, missing_ok=False,
         allow_redirects=False,
     )
     if missing_ok and response.status_code == 404:
+        # A proxy route can also return 404. Only the account list can
+        # confirm that the method disappeared after our first lookup.
+        if removable_payment_account(jurisdiction, token, account_id, missing_ok=True) is not None:
+            raise ValueError("The payment method is still on the account.")
         return
     response.raise_for_status()
     if response.status_code in range(300, 400):

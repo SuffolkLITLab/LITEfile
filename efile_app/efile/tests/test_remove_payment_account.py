@@ -11,7 +11,7 @@ from requests import HTTPError, Timeout
 
 from efile.models import FilingDraft, PaymentAccountRemoval, PaymentFeeCalculation
 from efile.services.payment_accounts import remove_payment_account
-from efile.services.payment_operations import PaymentAccountBusy, fee_calculation, process_payment_removals
+from efile.services.payment_operations import PaymentAccountBusy, payment_reservation, process_payment_removals
 
 URL = reverse("api:delete_payment_account", args=["old-card"])
 ACCOUNT = {"paymentAccountID": "old-card", "paymentAccountTypeCode": "CC"}
@@ -124,14 +124,14 @@ def test_removal_requires_csrf_and_delete(client, user):
 @pytest.mark.django_db
 def test_last_of_two_quotes_drains_confirmed_removal(client, user):
     with patch("efile.services.payment_operations.remove_payment_account") as remove:
-        with fee_calculation("illinois", "old-card"):
-            with fee_calculation("illinois", "old-card"):
+        with payment_reservation("illinois", "old-card"):
+            with payment_reservation("illinois", "old-card"):
                 assert client.delete(URL).status_code == 202
                 assert client.delete(URL).status_code == 202
             process_payment_removals()
-            with pytest.raises(PaymentAccountBusy), fee_calculation("illinois", "old-card"):
+            with pytest.raises(PaymentAccountBusy), payment_reservation("illinois", "old-card"):
                 pytest.fail("A queued deletion must take precedence over a new quote")
-            with fee_calculation("illinois", "other-card"), fee_calculation("vermont", "old-card"):
+            with payment_reservation("illinois", "other-card"), payment_reservation("vermont", "old-card"):
                 pass
             remove.assert_not_called()
         call_command("process_payment_removals", once=True)
@@ -142,7 +142,7 @@ def test_last_of_two_quotes_drains_confirmed_removal(client, user):
 @pytest.mark.django_db
 def test_lost_quote_response_never_turns_into_automatic_delete_on_lease_expiry(client, user):
     with patch("efile.services.payment_operations.remove_payment_account") as remove:
-        with pytest.raises(requests.Timeout), fee_calculation("illinois", "old-card") as operation:
+        with pytest.raises(requests.Timeout), payment_reservation("illinois", "old-card") as operation:
             assert client.delete(URL).status_code == 202
             with patch("requests.post", side_effect=requests.Timeout()):
                 operation.post("https://efsp.example/fees", timeout=10)
@@ -159,7 +159,7 @@ def test_lost_quote_response_never_turns_into_automatic_delete_on_lease_expiry(c
 @pytest.mark.django_db
 def test_expired_session_restores_method_and_reports_failure(client, user):
     with patch("efile.services.payment_operations.remove_payment_account") as remove:
-        with fee_calculation("illinois", "old-card"):
+        with payment_reservation("illinois", "old-card"):
             assert client.delete(URL).status_code == 202
             PaymentAccountRemoval.objects.update(session_key="expired")
         process_payment_removals()
@@ -231,7 +231,7 @@ def test_unowned_method_cannot_be_queued(client, user):
 
 @pytest.mark.django_db
 def test_expired_quote_cannot_start_upstream_call():
-    with fee_calculation("illinois", "old-card") as operation:
+    with payment_reservation("illinois", "old-card") as operation:
         PaymentFeeCalculation.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
         with pytest.raises(PaymentAccountBusy):
             operation.post("https://efsp.example/fees", timeout=10)
@@ -240,7 +240,7 @@ def test_expired_quote_cannot_start_upstream_call():
 @pytest.mark.django_db
 def test_final_retry_only_reconciles_with_tyler(client, user):
     assert client.delete(URL).status_code == 202
-    PaymentAccountRemoval.objects.update(attempts=6)
+    PaymentAccountRemoval.objects.update(attempts=6, delete_attempts=6)
     with patch("efile.services.payment_operations.remove_payment_account") as remove:
         process_payment_removals()
         remove.assert_not_called()
@@ -257,7 +257,7 @@ def test_uncertain_proxy_outcome_keeps_the_account_guard(client, user, outcome):
 
     with patch("requests.post", side_effect=send):
         try:
-            with fee_calculation("illinois", "old-card") as operation:
+            with payment_reservation("illinois", "old-card") as operation:
                 assert client.delete(URL).status_code == 202
                 operation.post("https://efsp.example/fees", timeout=10)
         except KeyboardInterrupt:
@@ -347,3 +347,46 @@ def test_worker_keeps_polling_after_a_failed_cycle(settings):
     ):
         worker.run_worker(stopped)
     assert drain.call_count == close.call_count == stopped.wait.call_count == 2
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("still_listed", [True, False])
+def test_delete_404_requires_fresh_account_list(client, user, still_listed):
+    assert client.delete(URL).status_code == 202
+    draft = FilingDraft.objects.create(user=user, jurisdiction="illinois", selected_payment_account_id="old-card")
+    with (
+        patch(
+            "efile.services.payment_accounts.payment_accounts",
+            side_effect=[[ACCOUNT], [ACCOUNT] if still_listed else []],
+        ),
+        patch("requests.delete", return_value=Mock(status_code=404)),
+    ):
+        process_payment_removals()
+    draft.refresh_from_db()
+    assert draft.selected_payment_account_id == ("old-card" if still_listed else "")
+    assert PaymentAccountRemoval.objects.filter(failed=True).exists() is still_listed
+
+
+@pytest.mark.django_db
+def test_account_lookup_failures_do_not_exhaust_delete_budget(client, user):
+    assert client.delete(URL).status_code == 202
+    with (
+        patch("efile.services.payment_accounts.payment_accounts", side_effect=[Timeout()] * 6 + [[ACCOUNT]]),
+        patch("requests.delete", return_value=Mock(status_code=204)) as delete,
+    ):
+        for _ in range(7):
+            PaymentAccountRemoval.objects.update(next_attempt_at=timezone.now())
+            process_payment_removals()
+        delete.assert_called_once()
+    assert not PaymentAccountRemoval.objects.exists()
+
+
+@pytest.mark.django_db
+def test_connect_timeout_does_not_hold_unsent_quote(client, user):
+    with pytest.raises(requests.ConnectTimeout), payment_reservation("illinois", "old-card") as operation:
+        assert client.delete(URL).status_code == 202
+        with patch("requests.post", side_effect=requests.ConnectTimeout()):
+            operation.post("https://efsp.example/fees", timeout=10)
+    with patch("efile.services.payment_operations.remove_payment_account") as remove:
+        process_payment_removals()
+        remove.assert_called_once()

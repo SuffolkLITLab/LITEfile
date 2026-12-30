@@ -30,6 +30,7 @@ class Migration(migrations.Migration):
                 ("session_key", models.CharField(max_length=40)),
                 ("next_attempt_at", models.DateTimeField(db_index=True, db_default=django.db.models.functions.datetime.Now())),
                 ("attempts", models.PositiveIntegerField(default=0)),
+                ("delete_attempts", models.PositiveIntegerField(default=0)),
                 ("failed", models.BooleanField(default=False)),
                 ("user", models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL)),
             ],

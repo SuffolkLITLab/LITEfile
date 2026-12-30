@@ -18,7 +18,7 @@ from ..services.current_drafts import get_current_draft
 from ..services.efsp_errors import describe_efsp_error, efsp_error_problems, error_actions
 from ..services.efsp_payload import PayloadValidationError, prepare_efile_payload
 from ..services.fee_quotes import fee_inputs_token, fee_quote_summary, quote_from_efsp_response, record_fee_quote
-from ..services.payment_operations import PaymentAccountBusy, fee_calculation
+from ..services.payment_operations import PaymentAccountBusy, payment_reservation
 from ..utils.case_data_utils import get_case_data
 from ..utils.proxy_connection import get_headers
 from .base import APIResponseMixin
@@ -172,7 +172,7 @@ class FilingAPIViews(APIResponseMixin):
             account_id = str(data.get("payment_account_id") or (draft.selected_payment_account_id if draft else ""))
             if len(account_id) > 255:
                 return JsonResponse(payment_error(draft, "Choose a payment method on the Fees page."), status=412)
-            with fee_calculation(jurisdiction_id, account_id) as operation:
+            with payment_reservation(jurisdiction_id, account_id) as operation:
                 return _quote_payment(
                     request, data, efile_data, jurisdiction_id, court_id, draft, account_id, operation
                 )

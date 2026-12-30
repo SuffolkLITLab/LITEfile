@@ -1,4 +1,4 @@
-"""Coordinate fee quotes and confirmed removals for shared Tyler accounts."""
+"""Coordinate fee quotes, submissions and confirmed removals for shared Tyler accounts."""
 
 import logging
 from contextlib import contextmanager
@@ -39,7 +39,7 @@ def removal_status(user, jurisdiction):
     return {"pending": False in states, "failed": True in states}
 
 
-class FeeCalculation:
+class PaymentReservation:
     def __init__(self, quote, lifetime):
         self.id = quote.pk
         self.lease = PaymentFeeCalculation.objects.filter(pk=quote.pk)
@@ -49,10 +49,10 @@ class FeeCalculation:
 
     def renew(self):
         if not self.lease.filter(expires_at__gt=Now()).update(expires_at=Now() + self.lifetime):
-            raise PaymentAccountBusy("This fee check expired. Choose the payment method again.")
+            raise PaymentAccountBusy("This payment check expired. Choose the payment method again.")
 
     def heartbeat(self):
-        # A read timeout measures inactivity, not total time. Slow, live quotes
+        # A read timeout measures inactivity, not total time. Slow, live calls
         # keep their reservation without tying up a pool connection between ticks.
         while not self.stopped.wait(60):
             try:
@@ -60,7 +60,7 @@ class FeeCalculation:
             except PaymentAccountBusy:
                 return
             except DatabaseError:
-                logger.exception("Could not renew fee calculation")
+                logger.exception("Could not renew payment reservation")
             finally:
                 connections.close_all()
 
@@ -70,21 +70,26 @@ class FeeCalculation:
         # The proxy can lose contact with Tyler after sending the request.
         # Only a definitive response permits removal, even on worker shutdown.
         self.uncertain = True
-        response = requests.post(url, timeout=timeout, **kwargs)
+        try:
+            response = requests.post(url, timeout=timeout, **kwargs)
+        except requests.ConnectTimeout:
+            # The request never reached the proxy. Read timeouts are ambiguous.
+            self.uncertain = False
+            raise
         self.uncertain = response.status_code >= 500 or response.status_code == 408
         return response
 
 
 @contextmanager
-def fee_calculation(jurisdiction, account_id):
+def payment_reservation(jurisdiction, account_id, *, timeout=None):
     # Publish before checking the other table. Removal likewise commits before
     # checking for quotes, so the two cannot both pass admission.
-    lifetime = timedelta(seconds=settings.EFSP_FEE_READ_TIMEOUT_SECONDS + 120)
+    lifetime = timedelta(seconds=(timeout or settings.EFSP_FEE_READ_TIMEOUT_SECONDS) + 120)
     with transaction.atomic(durable=True):
         quote = PaymentFeeCalculation.objects.create(
             jurisdiction=jurisdiction, account_id=account_id, expires_at=Now() + lifetime
         )
-    operation = FeeCalculation(quote, lifetime)
+    operation = PaymentReservation(quote, lifetime)
     try:
         if pending_removals(jurisdiction).filter(account_id=account_id).exists():
             raise PaymentAccountBusy(REMOVING)
@@ -148,7 +153,7 @@ def finish_removal(removal):
         # A slow account lookup can outlive the claim. Check ownership again
         # immediately before DELETE and leave time for the response.
         if not claimed.filter(failed=False, next_attempt_at__gt=Now()).update(
-            next_attempt_at=Now() + timedelta(minutes=5)
+            next_attempt_at=Now() + timedelta(minutes=5), delete_attempts=removal.delete_attempts + 1
         ):
             raise PaymentAccountBusy("Removal claim expired.")
         release_connection()
@@ -165,7 +170,7 @@ def finish_removal(removal):
             raise ValueError(REMOVAL_FAILED)
         release_connection()
         # A previous DELETE may have succeeded before its response was lost.
-        if attempt <= 6:
+        if removal.delete_attempts < 6:
             remove_payment_account(
                 removal.jurisdiction, token, removal.account_id, missing_ok=True, before_delete=renew_claim
             )
@@ -205,7 +210,7 @@ def finish_removal(removal):
 
 def process_payment_removals():
     """Recover pending work even if the requesting browser or web worker has gone."""
-    # An expired quote has no confirmed upstream outcome. Never send a queued
+    # An expired reservation has no confirmed upstream outcome. Never send a queued
     # DELETE just because the heartbeat stopped or the court response was lost.
     with transaction.atomic():
         expired = list(PaymentFeeCalculation.objects.select_for_update().filter(expires_at__lte=Now())[:100])

@@ -242,7 +242,10 @@ const PaymentPage = {
             this.watchRemovals(result.removal_status);
             const accounts = result.data.filter((account) => account.paymentAccountTypeCode !== "WV" && isActive(account) && !this.removedAccounts.has(String(account.paymentAccountID)));
             const saved = paymentJSON("selected-payment-account-id");
-            const selectedId = accounts.some((account) => String(account.paymentAccountID) === String(saved)) ? saved : accounts[0]?.paymentAccountID;
+            // After a failed removal, let the filer retry without automatically
+            // starting another quote on the same unavailable card.
+            let selectedId = accounts.some((account) => String(account.paymentAccountID) === String(saved)) ? saved : accounts[0]?.paymentAccountID;
+            if (result.removal_status?.failed) selectedId = null;
             const rows = accounts.map((account) => {
                 const label = this.accountLabel(account, 0);
                 return `<div><label><input class="form-check-input" type="radio" name="paymentMethod" value="${escapeAttribute(account.paymentAccountID)}" data-name="${escapeAttribute(label)}" data-type="${escapeAttribute(account.paymentAccountTypeCode || "")}" ${String(selectedId) === String(account.paymentAccountID) ? "checked" : ""}/> <span><strong>${escapeHTML(label)}</strong></span></label> <button type="button" class="btn btn-outline-secondary btn-sm remove-payment-method" data-account-id="${escapeAttribute(account.paymentAccountID)}" data-account-label="${escapeAttribute(label)}" aria-label="${escapeAttribute(gettext("Remove payment method"))}: ${escapeAttribute(label)}">${gettext("Remove")}</button></div>`;
@@ -260,7 +263,7 @@ const PaymentPage = {
                 button.addEventListener("click", () => this.removeAccount(button));
             });
             document.getElementById("add-payment-method").addEventListener("click", () => document.getElementById("payment-gateway-dialog").showModal());
-            if (accounts.length) await this.selectAndQuote();
+            if (selectedId != null) await this.selectAndQuote();
         } catch {
             if (requestId === this.quoteRequestId) {
                 paymentMessages.showError(gettext("We could not load payment methods. Please try again."));

@@ -183,10 +183,11 @@ By default, LITEfile sends only the first 20 PDF pages for analysis. Set `DOCUME
 
 Keep one `payment_removal_worker` running even when filing code search is paused.
 It runs `python manage.py process_payment_removals` independently of the browser
-and index worker. It waits for fee calculations on the same payment method.
+and index worker. It waits for fee calculations and final submissions using the same payment method.
 After a temporary error it checks the account list before retrying. If the
-sign-in expires or a fee calculation times out without a confirmed outcome,
-the filer must confirm removal again. Apply migration 0056 before starting it.
+sign-in expires or a court request ends without a confirmed outcome,
+the filer must confirm removal again. Apply migration 0056 and let older web
+processes finish their requests before starting the worker.
 
 ### Filing code search index
 

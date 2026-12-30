@@ -298,6 +298,7 @@ class PaymentAccountRemoval(models.Model):
     session_key = models.CharField(max_length=40)
     next_attempt_at = models.DateTimeField(db_default=Now(), db_index=True)
     attempts = models.PositiveIntegerField(default=0)
+    delete_attempts = models.PositiveIntegerField(default=0)
     failed = models.BooleanField(default=False)
 
     class Meta:
