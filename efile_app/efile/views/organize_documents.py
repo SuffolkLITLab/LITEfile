@@ -21,6 +21,7 @@ from efile.services.document_extractions import queue_document_extraction
 from efile.services.drafts import draft_snapshot
 from efile.services.existing_cases import import_ready
 from efile.services.filing_availability import draft_unavailable_message
+from efile.services.filing_filenames import suggest_document_names
 from efile.services.filing_groups import validate_relationships
 from efile.utils.config_loader import config_loader
 from efile.utils.ui_text import get_texts
@@ -288,6 +289,7 @@ def organize_documents(request, jurisdiction):
             }
         )
 
+    suggest_document_names(documents, lead_title=(draft.extracted_guesses or {}).get("document title"))
     for document in documents:
         document.optional_services_json = json.dumps(document.requested_optional_services or [])
     jurisdiction_config = config_loader.load_jurisdiction_config(jurisdiction) or {}

@@ -353,6 +353,30 @@ def test_organize_saves_details_and_supporting_order(client, document_draft):
     assert saved["supporting_documents"][0]["filing_type"] == "petition"
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize("restore_original", [True, False])
+def test_organize_suggests_until_name_saved(client, document_draft, restore_original):
+    lead = document_draft.documents.get()
+    lead.name = lead.original_filename = "Jordan_Taylor_Answer_or_Response_Completed12.29.2026.pdf"
+    lead.save()
+    url = reverse("organize_documents", args=["illinois"])
+    suggested = "Jordan Taylor Answer or Response.pdf"
+    assert f'value="{suggested}"'.encode() in client.get(url).content
+    lead.refresh_from_db()
+    assert lead.name == lead.original_filename
+
+    details = _lead_details(lead)
+    details["name"] = lead.name if restore_original else suggested
+    result = client.post(url, {"documents": [details], "main_document_id": lead.pk}, content_type="application/json")
+    assert result.status_code == 200
+    lead.refresh_from_db()
+    assert lead.name == details["name"]
+    assert lead.original_filename == "Jordan_Taylor_Answer_or_Response_Completed12.29.2026.pdf"
+    page = client.get(url)
+    assert f'value="{lead.name}"'.encode() in page.content
+    assert b"We suggested a shorter name" not in page.content
+
+
 def _lead_details(document):
     return {
         "id": document.pk,

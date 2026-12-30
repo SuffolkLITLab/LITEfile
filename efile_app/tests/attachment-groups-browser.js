@@ -74,6 +74,15 @@ async function main() {
         const roleInput = () => child.locator(useRadios ? ".attachment-parent-choices input:checked" : ".attachment-parent");
         await expect(child.locator('.filing-component-options input:checked')).toHaveValue("332");
         await expect(child.locator('.filing-component-options')).toBeHidden();
+        await expect(lead.locator(".document-name")).toHaveValue(config.suggestion);
+        await expect(lead.locator(".document-name")).toHaveAccessibleDescription(/shorter name/);
+        await expect(lead.locator("header")).toContainText(config.original);
+        const screenshotPath = useRadios ? process.env.FILENAME_SCREENSHOT_PATH : process.env.SCAN_SCREENSHOT_PATH;
+        if (screenshotPath) {
+            await lead.screenshot({
+                path: screenshotPath
+            });
+        }
         if (useRadios) {
             await expect(child.getByRole("radiogroup", {
                 name: "Document role"

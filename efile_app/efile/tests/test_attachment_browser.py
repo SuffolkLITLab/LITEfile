@@ -19,6 +19,15 @@ __all__ = ["document_draft", "grouped"]
 @pytest.mark.parametrize("document_count", [2, 6])
 def test_attachment_choices_and_parent_code_changes(live_server, client, grouped, tmp_path, document_count):
     draft, lead, child = grouped
+    if document_count == 2:
+        original = "Jordan_Taylor_Petition_for_Relief_Completed12.29.2026.pdf"
+        suggestion = "Jordan Taylor Petition for Relief.pdf"
+    else:
+        original = "Copy of Scan_20261229_143022_000000001_PRINT_READY (1).pdf"
+        suggestion = "Petition.pdf"
+    lead.filing_type_name = "Petition"
+    lead.name = lead.original_filename = original
+    lead.save()
     child.attached_to = None
     child.filing_component_code = "332"
     child.courtesy_copy_email = "test@example.org"
@@ -39,6 +48,8 @@ def test_attachment_choices_and_parent_code_changes(live_server, client, grouped
                 "cookie": client.cookies[settings.SESSION_COOKIE_NAME].value,
                 "draft": draft.pk,
                 "lead": lead.pk,
+                "original": original,
+                "suggestion": suggestion,
                 "child": child.pk,
             }
         )
@@ -53,6 +64,8 @@ def test_attachment_choices_and_parent_code_changes(live_server, client, grouped
     assert result.returncode == 0, result.stdout + result.stderr
     child.refresh_from_db()
     lead.refresh_from_db()
+    assert lead.name == "Renamed lead"
+    assert lead.original_filename == original
     assert child.attached_to_id == lead.pk
     assert child.filing_type_code == lead.filing_type_code == "exhibit"
     assert child.filing_component_code == "331"

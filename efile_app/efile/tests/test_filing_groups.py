@@ -166,9 +166,30 @@ def test_organize_saves_and_review_shows_parent(client, grouped):
     assert b"Attachment to: petition.pdf" in page.content
 
 
+def test_review_shows_same_duplicate_names_as_bound_documents(client, grouped, monkeypatch):
+    draft, lead, child = grouped
+    draft.selected_payment_account_id = "test-payment"
+    draft.save()
+    draft.documents.update(name="Application for waiver of court fees completed 12.29.2026.PDF")
+    page = client.get(reverse("case_review", args=["illinois"]))
+    reviewed = {doc.s3_key: doc.court_filename for doc in page.context["documents"]}
+    for item in payload(draft, monkeypatch)["al_court_bundle"]:
+        assert reviewed[item["data_url"].removeprefix("https://storage.example/")] == item["filename"]
+        assert f"File name sent to the court: {item['filename']}".encode() in page.content
+
+    lead.name = ""
+    lead.original_filename = "Original.pdf"
+    lead.save()
+    page = client.get(reverse("case_review", args=["illinois"]))
+    assert b"Original.pdf" in page.content
+    assert b"File name sent to the court: Original.pdf" not in page.content
+
+
 def test_fee_and_submission_use_same_grouped_payload(grouped, monkeypatch, settings):
     draft, lead, child = grouped
     settings.EFSP_TEST_DOCUMENT_URL = ""
+    original_name = "Application for waiver of court fees completed 12.29.2026.PDF"
+    draft.documents.update(name=original_name)
     draft.court_code = "winnebago"
     draft.save()
     monkeypatch.setattr("efile.services.existing_cases.reconcile_case_parties", lambda *a, **kw: None)
@@ -182,7 +203,12 @@ def test_fee_and_submission_use_same_grouped_payload(grouped, monkeypatch, setti
     submission = prepare_efile_payload(deepcopy(original), "illinois", "winnebago", draft=draft)
     assert fee == submission
     assert len(submission["al_court_bundle"]) == 1
-    assert len(submission["al_court_bundle"][0]["elements"]) == 2
+    elements = submission["al_court_bundle"][0]["elements"]
+    assert [item["filename"] for item in elements] == [
+        "Application for waiver of court-12.29.2026.pdf",
+        "Application for waiver of court-12.29.2026-2.pdf",
+    ]
+    assert draft.documents.filter(name=original_name).count() == 2
 
 
 def test_correction_copy_remaps_attachment_parent(grouped):

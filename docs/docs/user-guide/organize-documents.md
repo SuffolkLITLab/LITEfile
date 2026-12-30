@@ -32,6 +32,10 @@ only a guide. It does not mean your filing is complete or correct.
 For each file:
 
 1. **Document name:** Give it a clear name, like *Small Claims Complaint*.
+   If the name exceeds 50 characters including `.pdf`, LITEfile suggests a
+   shorter one. It may remove text like “Copy of” or “Print ready.” For a
+   scan named with numbers, it may use the document type or title. Check
+   the suggestion and edit it before saving if needed.
 2. **Document role:** Choose **Lead document** for a document with its own filing
    code, or **Attachment to: [document name]** for a PDF included with that lead
    document. You can submit multiple lead documents together.

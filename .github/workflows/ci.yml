@@ -82,7 +82,7 @@ jobs:
       - name: Audit resolved dependencies
         if: matrix.check == 'dependencies'
         working-directory: efile_app
-        run: uv run pip-audit --local --skip-editable
+        run: uv run python scripts/audit_dependencies.py
 
   javascript:
     name: javascript

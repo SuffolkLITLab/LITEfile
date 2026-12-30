@@ -17,6 +17,7 @@ from django.conf import settings
 from django.urls import reverse
 
 from efile.models import DocumentExtraction, FilingDocument, FilingDraft, FilingParty
+from efile.services.document_choices import filing_choices
 from efile.tests.pdf_helpers import pdf_bytes
 from efile.tests.test_document_extractions import authorize
 from efile.tests.test_waiver_documents import codes
@@ -234,7 +235,7 @@ def test_illinois_waiver_hierarchy_in_browser(live_server, client, django_user_m
         submitted.append(kwargs["json"])
         return answer({"filing_id": "SYNTHETIC-303"})
 
-    pdf = tmp_path / "waiver.pdf"
+    pdf = tmp_path / "Application for waiver of court fees completed 12.29.2026.PDF"
     pdf.write_bytes(
         pdf_bytes("Approved fee waiver order" if scenario == "application" else "Fee waiver application", pages=2)
     )
@@ -257,6 +258,8 @@ def test_illinois_waiver_hierarchy_in_browser(live_server, client, django_user_m
     with (
         patch("requests.get", side_effect=get),
         patch("requests.post", side_effect=post),
+        # Another fixture can import this view while its choice provider is mocked.
+        patch("efile.views.document_checks.filing_choices", filing_choices),
         patch("efile.views.waiver_documents.S3UploadHandler", return_value=handler),
         patch("efile.views.document_previews.S3UploadHandler", return_value=handler),
         patch("efile.utils.s3_upload_handler.S3UploadHandler", return_value=handler),
@@ -280,5 +283,8 @@ def test_illinois_waiver_hierarchy_in_browser(live_server, client, django_user_m
     assert submitted[0]["al_court_bundle"][1]["filing_type"] == scenario
     document = filing.documents.get(role="supporting")
     assert document.filing_type_code == scenario
+    assert document.original_filename == pdf.name
+    filename = submitted[0]["al_court_bundle"][1]["filename"]
+    assert filename == "Application for waiver of court-12.29.2026.pdf"
     assert filing.metadata_events.filter(path=f"documents.{document.pk}", kind="document_purpose").exists()
     assert document.preparation_reviewed_at is not None
