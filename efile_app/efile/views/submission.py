@@ -2,6 +2,7 @@ import json
 import logging
 import uuid
 
+from django.conf import settings
 from django.core.cache import caches
 from django.db import DatabaseError, transaction
 from django.http import JsonResponse
@@ -20,6 +21,7 @@ from efile.services.drafts import SUBMISSION_OUTCOME_STATUSES
 from efile.services.fee_quotes import fee_fingerprint, fee_quote_is_usable
 from efile.services.filing_availability import draft_unavailable_message
 from efile.services.filing_plans import mark_attached_items_filed
+from efile.services.payment_operations import PaymentAccountBusy, payment_reservation
 from efile.services.submission_errors import PRE_SUBMIT_ERROR_CODES, SubmissionErrorCode
 from efile.utils.efsp_security import require_efsp_login
 
@@ -257,6 +259,20 @@ def _submit_draft(request, draft):
     except ValueError as error:
         return JsonResponse({"success": False, "error": str(error)}, status=400)
 
+    # Validation alone cannot prevent a second tab from confirming removal
+    # between the account lookup and the court's response.
+    try:
+        with payment_reservation(
+            draft.jurisdiction,
+            draft.selected_payment_account_id,
+            timeout=settings.EFILE_SUBMISSION_READ_TIMEOUT_SECONDS,
+        ) as reservation:
+            return _submit_with_payment(request, draft, submission_data, acceptance, checked_correction, reservation)
+    except PaymentAccountBusy as error:
+        return JsonResponse(payment_error(draft, error), status=412)
+
+
+def _submit_with_payment(request, draft, submission_data, acceptance, checked_correction, reservation):
     checked_fingerprint = fee_fingerprint(draft)
     try:
         validate_filing_payment(
@@ -270,6 +286,7 @@ def _submit_draft(request, draft):
     if isinstance(submission_data.get("efile_data"), dict):
         submission_data["efile_data"]["tyler_payment_id"] = draft.selected_payment_account_id
 
+    reservation.renew()
     # Claim the draft before forwarding so a concurrent request can't file twice.
     try:
         claimed = _claim_for_submission(
@@ -287,6 +304,7 @@ def _submit_draft(request, draft):
             status=409,
         )
 
+    reservation.uncertain = True
     response = forward_final_filing(request, submission_data)
     payload = _json_payload(response)
 
@@ -310,6 +328,7 @@ def _submit_draft(request, draft):
         # claimable, so a click cannot silently re-file.
         draft.mark_error({"status_code": response.status_code, "response": payload})
 
+    reservation.uncertain = draft.status == FilingDraft.Status.ERROR
     return response
 
 

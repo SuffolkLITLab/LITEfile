@@ -17,9 +17,13 @@ def get_jurisdiction_from_request(request):
 def get_jurisdiction_token(request, jurisdiction):
     """Return the Tyler token for exactly one jurisdiction, if this session has it."""
 
+    return session_jurisdiction_token(request.session, jurisdiction)
+
+
+def session_jurisdiction_token(session, jurisdiction):
     if not jurisdiction:
         return None
-    auth_tokens = request.session.get("auth_tokens", {})
+    auth_tokens = session.get("auth_tokens", {})
     return (
         auth_tokens.get(f"TYLER-TOKEN-{jurisdiction.upper()}")
         or auth_tokens.get(f"tyler_token_{jurisdiction}")

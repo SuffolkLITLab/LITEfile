@@ -157,6 +157,7 @@
                     {% endfor %}
                 </div>
                 <p id="freeFilingHelp" hidden>{% translate "The court requires an account even for a free filing. If the confirmed total is $0, you will not be charged. No fee waiver is needed." %}</p>
+                <div id="removal-error" role="alert" class="alert alert-warning" hidden>{% trans "A payment method could not be removed. Reload this page to try again, and sign in if prompted." %}</div>
                 <div id="paymentMethodsContainer" aria-live="polite"></div>
                 <div id="bank-payment-notice" role="status" hidden>
                     <p id="bank-payment-message"></p>
