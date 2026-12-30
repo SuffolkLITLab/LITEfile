@@ -17,6 +17,12 @@ URL = reverse("api:delete_payment_account", args=["old-card"])
 ACCOUNT = {"paymentAccountID": "old-card", "paymentAccountTypeCode": "CC"}
 
 
+def make_removal_due():
+    # SQLite's Now() has millisecond precision. A Python timestamp from the
+    # same millisecond can still be in the future when the worker polls.
+    PaymentAccountRemoval.objects.update(next_attempt_at=timezone.now() - timedelta(seconds=1))
+
+
 @pytest.fixture(autouse=True)
 def active_accounts(monkeypatch):
     monkeypatch.setattr("efile.services.payment_accounts.payment_accounts", lambda *args, **kwargs: [ACCOUNT])
@@ -183,7 +189,7 @@ def test_already_deleted_at_tyler_reconciles_after_lost_response(client, user, m
         assert client.delete(URL).status_code == 202
         process_payment_removals()
         accounts.clear()
-        PaymentAccountRemoval.objects.update(next_attempt_at=timezone.now())
+        make_removal_due()
         process_payment_removals()
         delete.assert_called_once()
         assert not PaymentAccountRemoval.objects.exists()
@@ -276,7 +282,7 @@ def test_slow_account_lookup_cannot_delete_after_another_worker_finished(client,
         # Simulate a stalled account-list request outliving the claim. Another
         # worker recovers the job before the first receives its stale list.
         if PaymentAccountRemoval.objects.get().attempts == 1:
-            PaymentAccountRemoval.objects.update(next_attempt_at=timezone.now() - timedelta(seconds=1))
+            make_removal_due()
             process_payment_removals()
         return [ACCOUNT]
 
@@ -313,7 +319,7 @@ def test_retry_after_temporary_failure_rechecks_original_method_with_index_pause
         call_command("process_payment_removals", once=True)
         delete.assert_called_once()
         accounts.reverse()
-        PaymentAccountRemoval.objects.update(next_attempt_at=timezone.now())
+        make_removal_due()
         call_command("process_payment_removals", once=True)
         call_command("process_payment_removals", once=True)
         assert [call.args[0] for call in delete.call_args_list] == [
@@ -375,7 +381,7 @@ def test_account_lookup_failures_do_not_exhaust_delete_budget(client, user):
         patch("requests.delete", return_value=Mock(status_code=204)) as delete,
     ):
         for _ in range(7):
-            PaymentAccountRemoval.objects.update(next_attempt_at=timezone.now())
+            make_removal_due()
             process_payment_removals()
         delete.assert_called_once()
     assert not PaymentAccountRemoval.objects.exists()
