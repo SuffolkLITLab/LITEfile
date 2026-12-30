@@ -155,6 +155,7 @@ primary_region = 'lax'
 
 [processes]
   app = "uv run gunicorn efile.asgi:application -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000 --workers 2 --timeout 60 --access-logfile - --error-logfile - --log-level debug"
+  payment_removal_worker = "uv run python manage.py process_payment_removals"
   extraction_worker = "uv run python manage.py process_document_extractions"
   code_index_worker = "uv run python manage.py refresh_filing_code_index --daily --retry-interval 900"
 
@@ -177,6 +178,15 @@ primary_region = 'lax'
 Document analysis runs outside the web request in the `extraction_worker` process group. The web process stores the upload and queues a durable database job; the worker downloads the original lead document from S3 and records the extracted details on the filing draft. PDFs retain their stored form values for extraction. DOCX files are read locally with `docx2python`, and their text is supplied to analysis. Older binary DOC files use the converted PDF. Keep at least one worker Machine running so queued documents are analyzed.
 
 By default, LITEfile sends only the first 20 PDF pages for analysis. Set `DOCUMENT_EXTRACTION_MAX_PAGES` to a positive integer to change that cap. DOCX text is limited to the first 100,000 characters with `DOCUMENT_EXTRACTION_MAX_TEXT_CHARS`; Word files have no reliable page boundaries. Review identifies when either limit omitted part of a document. `DOCUMENT_EXTRACTION_MAX_ATTEMPTS` controls how many times a failed job is tried before the filer is sent to manual review.
+
+### Payment removal worker
+
+Keep one `payment_removal_worker` running even when filing code search is paused.
+It runs `python manage.py process_payment_removals` independently of the browser
+and index worker. It waits for fee calculations on the same payment method.
+After a temporary error it checks the account list before retrying. If the
+sign-in expires or a fee calculation times out without a confirmed outcome,
+the filer must confirm removal again. Apply migration 0056 before starting it.
 
 ### Filing code search index
 
