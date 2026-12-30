@@ -44,13 +44,14 @@ kill_timeout = 300
 
 [processes]
   app = "env DB_POOL_MAX_SIZE=4 uv run gunicorn efile.asgi:application -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000 --workers 2 --timeout 60 --graceful-timeout 290 --access-logfile - --error-logfile - --log-level info"
+  payment_removal_worker = "uv run python manage.py process_payment_removals"
   extraction_worker = "uv run python manage.py process_document_extractions"
   preparation_worker = "uv run python manage.py process_document_preparations"
 
 [[restart]]
   # These workers poll the database queue and have no request-driven autostart.
   policy = "always"
-  processes = ["extraction_worker", "preparation_worker"]
+  processes = ["extraction_worker", "preparation_worker", "payment_removal_worker"]
 
 [http_service]
   internal_port = 8000

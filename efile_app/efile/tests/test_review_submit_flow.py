@@ -450,7 +450,7 @@ def test_fee_quote_waits_for_the_court_without_a_database_connection(client, sub
     monkeypatch.setattr("efile.api.filing_views.validate_filing_payment", lambda *args: None)
     monkeypatch.setattr("efile.api.filing_views.prepare_efile_payload", lambda *args, **kwargs: None)
     steps = []
-    monkeypatch.setattr("efile.api.filing_views.release_connection", lambda: steps.append("released"))
+    monkeypatch.setattr("efile.services.payment_operations.release_connection", lambda: steps.append("released"))
 
     def post(*args, **kwargs):
         steps.append(kwargs["timeout"])
