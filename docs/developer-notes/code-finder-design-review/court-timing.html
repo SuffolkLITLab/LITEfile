@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Court selection timing · LITEfile design studies</title>
+<style>
+:root{color-scheme:light;--ink:#172f39;--muted:#485e66;--teal:#155b51;--line:#becac6;--paper:#faf9f5;--mint:#e1eee6;--gold:#f4e8c9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.45 "Inter","Segoe UI",system-ui,sans-serif}
+.frame{max-width:1232px;margin:auto;padding-inline:clamp(16px,4vw,56px)}
+header{background:var(--ink);color:white}.mast{display:flex;align-items:center;gap:14px;min-height:58px}
+.brand{font:700 1.65rem/1 Georgia,serif;letter-spacing:-.05em}.mast span{border-left:1px solid #829b9c;padding-left:14px;font-size:.86rem}
+main{padding-block:clamp(24px,4vw,50px) 32px}
+h1,h2,h3,p{margin:0}h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:500;line-height:1.12;letter-spacing:-.035em}
+h1{font-size:clamp(2.2rem,4.5vw,3.65rem)}h2{font-size:clamp(1.8rem,3vw,2.35rem)}
+h3{font-size:1.12rem;line-height:1.35}.intro{margin:10px 0 22px;color:var(--muted)}
+fieldset{border:0;margin:0;padding:0;min-width:0}legend,.label,label{font-weight:680;font-size:.88rem}
+legend{padding:0;margin:0 0 8px}.choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.variant{display:flex;align-items:flex-start;gap:10px;position:relative;border:1px solid var(--line);border-radius:6px;background:white;padding:14px;cursor:pointer;color:var(--ink)}
+.variant input{position:absolute;width:1px;height:1px;opacity:0}.variant:has(:checked){background:var(--teal);border-color:var(--teal);color:white}
+.variant .letter{min-width:26px}.letter{border:1px solid currentColor;border-radius:4px;min-width:26px;text-align:center;font:600 .82rem/24px ui-monospace,monospace}
+.variant b,.variant small{display:block}.variant b{font-size:1rem}.variant small{font-weight:400;line-height:1.35;margin-top:3px}
+.variant:has(input:focus-visible),:focus-visible{outline:3px solid #aa4f0d;outline-offset:3px}
+details{padding:10px 0;color:var(--muted)}summary{cursor:pointer;width:fit-content;color:var(--teal);font-weight:650;font-size:.9rem;padding:4px 0}
+.compare{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px;font-size:.9rem;margin:10px 0}.compare p{margin-top:5px}
+.table-wrap{overflow-x:auto;margin:8px 0}.table-wrap table{border-collapse:collapse;width:100%;font-size:.88rem}.table-wrap th,.table-wrap td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line)}.table-wrap th:first-child{max-width:42ch}.table-wrap thead{background:#eaf0e9}
+.study{margin-top:10px;border:1px solid #b5c4be;border-radius:8px;overflow:clip;background:white}
+.study-head{background:#edf2ed;padding:18px clamp(16px,2.5vw,30px);display:flex;align-items:center;justify-content:space-between;gap:16px}
+.scenario{display:grid;gap:3px}
+select,input[type=search],button{font:inherit;color:var(--ink)}
+select,input[type=search]{border:1px solid #7a8b89;border-radius:5px;padding:10px 11px;background:white;max-width:100%;min-height:44px}
+select{width:100%}input[type=search]{display:block;width:100%;margin-top:5px}
+button{color:var(--teal);background:white;border:1px solid #839c93;border-radius:5px;padding:8px 13px;font-weight:650;cursor:pointer;min-height:44px}
+button:enabled:hover,.variant:not(:has(:checked)):hover{background:#edf5ef}
+.primary{background:var(--teal);color:white;border-color:var(--teal)}.primary:enabled:hover{background:#104a43}
+button:disabled{cursor:default;background:#eef1ef;border-color:#cfdbd5;color:#52655f}
+.task{padding:11px clamp(16px,2.5vw,30px);background:#fcf4df;color:#53401d;font-size:.92rem}.fixture{padding:9px clamp(16px,2.5vw,30px);color:var(--muted);font-size:.88rem;border-bottom:1px solid var(--line)}.pins{margin:12px 0 14px}.pins button{margin:5px 5px 0 0}.study-head h2{flex:1}.task b{margin-right:8px}
+.work{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(235px,.95fr);align-items:start;gap:clamp(18px,3vw,38px);padding:clamp(16px,2.5vw,30px)}
+.stack>*+*{margin-top:20px}.stack .section+.section{padding-top:18px;border-top:1px solid var(--line)}
+.scope,.hint,.meta,footer{color:var(--muted);font-size:.9rem}.scope,.hint{margin:5px 0 12px}
+.courts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pick{text-align:left;display:grid;align-content:center;color:var(--ink);padding:10px 13px}.pick small{font-weight:400;color:var(--muted)}
+.pick[aria-pressed=true]{background:var(--mint);border:2px solid var(--teal);padding:9px 12px}.pick[aria-pressed=true] b:after{content:" ✓";color:var(--teal)}
+.panel{background:#f0f5f1;border-top:3px solid var(--teal);border-radius:4px;padding:18px}
+dl{margin:12px 0}dt{font-size:.81rem;color:var(--muted)}dd{margin:1px 0 9px;font-weight:600}
+.note{background:var(--gold);padding:10px 12px;border-radius:4px;font-size:.91rem;margin:10px 0}
+.note:empty{display:none}.panel .primary{width:100%}.split{grid-template-columns:minmax(235px,.9fr) minmax(0,1.7fr)}
+.split .rail{grid-column:1;grid-row:1}.split #search-section{grid-column:2;grid-row:1 / span 2}.split .panel{grid-column:1;grid-row:2}.split{row-gap:12px;grid-template-rows:auto 1fr}
+.rail{padding:16px;border:1px solid var(--line);border-radius:5px}.fixed{border-left:3px solid var(--teal);padding:8px 12px;background:var(--mint)}
+.count{margin:12px 0 4px;color:var(--muted);font-size:.88rem}.result{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:11px 0;border-top:1px solid #d6dfda}
+.meta{display:block;font-size:.83rem}.empty{padding:15px;background:#f6f5ef;margin-top:8px}.empty p{margin:4px 0 10px}
+.foot{display:flex;justify-content:space-between;align-items:baseline;gap:15px;flex-wrap:wrap;margin-top:12px}.foot details{padding:0}.foot li{max-width:75ch}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:820px){.choices,.compare{grid-template-columns:repeat(2,minmax(0,1fr))}.work,.split{gap:18px}.courts{grid-template-columns:1fr}}
+@media(max-width:650px){.work,.split{grid-template-columns:minmax(0,1fr)}.split .rail,.split #search-section,.split .panel{grid-column:auto;grid-row:auto}.split{grid-template-rows:auto}.study-head{align-items:stretch;flex-direction:column;gap:10px}.variant{padding:9px;gap:6px}.variant b{font-size:.91rem}.variant small{font-size:.78rem}.choices,.compare{gap:7px}.courts{grid-template-columns:repeat(2,minmax(0,1fr))}.foot{display:grid}.result button{flex-shrink:0}.result>div{min-width:0;overflow-wrap:anywhere}.work>*,.variant>span{min-width:0}.rail{padding:12px}}
+@media(max-width:360px){.courts{grid-template-columns:1fr}.variant{display:block}.letter{display:inline-block;margin-bottom:4px}}
+</style>
+</head>
+<body>
+<header><div class="frame mast"><strong class="brand">LITEfile</strong><span>Design studies</span></div></header>
+<main class="frame">
+<h1>When should you choose a court?</h1>
+<p class="intro">Compare four ways to find a filing code using synthetic tasks. Use sample terms only.</p>
+<fieldset><legend>Choose a prototype</legend><div class="choices" id="variants"></div></fieldset>
+<details><summary>Compare the four approaches</summary><div class="compare">
+<div><b>A · Court first</b><p>Only scoped codes appear. Someone unsure of the court has to choose before exploring.</p></div>
+<div><b>B · Search first</b><p>Explore first and check one candidate at a court gate. A mismatch can mean a second search.</p></div>
+<div><b>C · Intent first</b><p>Describe the document to narrow the court list. The suggestions depend on recognizing the intent.</p></div>
+<div><b>D · Split workspace</b><p>Change scope beside the results. Both stay in view on desktop, with more state to keep track of.</p></div>
+</div>
+<p class="hint">The four approaches are tradeoffs to discuss, not production measurements.</p>
+</details>
+<section class="study" aria-labelledby="study-title">
+<div class="study-head"><h2 id="study-title"></h2><label class="scenario">Study catalog<select id="dataset"><option value="fiction">Fictional courts</option><option value="illinois">Fictional expanded catalog</option></select></label><label class="scenario">Case scenario<select id="scenario">
+<option value="new">New case</option><option value="existing">Existing case · fixed court</option><option value="none">No match</option><option value="outage">Court data unavailable</option>
+</select></label></div>
+<p class="task"><b>Try this</b><span id="task"></span></p>
+<div id="context-note" class="fixture" hidden></div><div id="work" class="work"></div>
+</section>
+<div class="foot"><footer>English-only study. Translated labels and search terms still need testing. No legal guidance or actual filing.</footer>
+<details><summary>Open research questions</summary><ul>
+<li>When people know the document but are unsure of the court, which flow helps them recover from a mismatch?</li>
+<li>Can people explain the difference between a tentative result and a checked code before confirming?</li>
+<li>Do the intent choices make sense in other languages, and can people find scope changes on a narrow screen?</li>
+</ul></details></div>
+<p class="sr" role="status" id="announcement"></p>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const approaches = {
+  A: ['Court first', 'Scope before search', 'Choose a court, then find a code'],
+  B: ['Search first', 'Explore, then check', 'Explore the catalog'],
+  C: ['Intent first', 'Start with your document', 'Describe your filing intent'],
+  D: ['Split workspace', 'Scope beside results', 'Scope and results']
+};
+const fictionalCourts = {
+  moon: 'Paper Moon Demo Court', kite: 'Clockwork Kite Demo Court',
+  empty: 'Blank Planet Demo Court', offline: 'Sleeping Star Demo Court'
+};
+const catalogs = {moon:'Sample catalog', kite:'Sample catalog', empty:'Empty catalog', offline:'Catalog offline'};
+const fictionalCodes = [
+  {id:'DEMO-12', name:'Moon map', terms:'atlas chart', courts:['moon','kite'], stage:'both', intent:'drawing'},
+  {id:'DEMO-24', name:'Lantern inventory', terms:'light list', courts:['moon'], stage:'new', intent:'list'},
+  {id:'DEMO-36', name:'Kite pattern', terms:'drawing', courts:['kite'], stage:'new', intent:'drawing'},
+  {id:'DEMO-48', name:'Orbit update', terms:'change log', courts:['moon','kite'], stage:'existing', intent:'update'},
+  {id:'DEMO-60', name:'Comet sketch', terms:'drawing', courts:['moon'], stage:'both', intent:'drawing', disabled:true}
+];
+const fictionalIntents = {drawing:'Share a map or drawing', list:'List sample items', update:'Describe a change', all:'Browse all sample types'};
+// Fictional catalog labels are displayed as text, including in broad results.
+const snapshot = {"birchExisting":[["7001","Affidavit"],["7002","Agreement"],["7003","Answer"],["7004","Appearance"],["7005","Appearance (Limited Scope)"],["7006","Appearance (No Fee)"],["7007","Appearance (Special)"],["7008","Appearance (Remote)"],["7009","Motion"],["7010","Practice document 001"],["7011","Practice document 002"],["7012","Practice document 003"],["7013","Practice document 004"],["7014","Practice document 005"],["7015","Practice document 006"],["7016","Practice document 007"],["7017","Practice document 008"],["7018","Practice document 009"],["7019","Practice document 010"],["7020","Practice document 011"],["7021","Practice document 012"],["7022","Practice document 013"],["7023","Practice document 014"],["7024","Practice document 015"],["7025","Practice document 016"],["7026","Practice document 017"],["7027","Practice document 018"],["7028","Practice document 019"],["7029","Practice document 020"],["7030","Practice document 021"],["7031","Practice document 022"],["7032","Practice document 023"],["7033","Practice document 024"],["7034","Practice document 025"],["7035","Practice document 026"],["7036","Practice document 027"],["7037","Practice document 028"],["7038","Practice document 029"],["7039","Practice document 030"],["7040","Practice document 031"],["7041","Practice document 032"],["7042","Practice document 033"],["7043","Practice document 034"],["7044","Practice document 035"],["7045","Practice document 036"],["7046","Practice document 037"],["7047","Practice document 038"],["7048","Practice document 039"],["7049","Practice document 040"],["7050","Practice document 041"],["7051","Practice document 042"],["7052","Practice document 043"],["7053","Practice document 044"],["7054","Practice document 045"],["7055","Practice document 046"],["7056","Practice document 047"],["7057","Practice document 048"],["7058","Practice document 049"],["7059","Practice document 050"],["7060","Practice document 051"],["7061","Practice document 052"],["7062","Practice document 053"],["7063","Practice document 054"],["7064","Practice document 055"],["7065","Practice document 056"],["7066","Practice document 057"],["7067","Practice document 058"],["7068","Practice document 059"],["7069","Practice document 060"],["7070","Practice document 061"],["7071","Practice document 062"],["7072","Practice document 063"],["7073","Practice document 064"],["7074","Practice document 065"],["7075","Practice document 066"],["7076","Practice document 067"],["7077","Practice document 068"],["7078","Practice document 069"],["7079","Practice document 070"],["7080","Practice document 071"],["7081","Practice document 072"],["7082","Practice document 073"],["7083","Practice document 074"],["7084","Practice document 075"],["7085","Practice document 076"],["7086","Practice document 077"],["7087","Practice document 078"],["7088","Practice document 079"],["7089","Practice document 080"],["7090","Practice document 081"],["7091","Practice document 082"]],"willowExisting":[["8001","Affidavit"],["8002","Agreement"],["8003","Answer"],["8004","Answer (Revised)"],["8005","Appearance"],["8006","Motion"],["8007","Practice document 001"],["8008","Practice document 002"],["8009","Practice document 003"],["8010","Practice document 004"],["8011","Practice document 005"],["8012","Practice document 006"],["8013","Practice document 007"],["8014","Practice document 008"],["8015","Practice document 009"],["8016","Practice document 010"],["8017","Practice document 011"],["8018","Practice document 012"],["8019","Practice document 013"],["8020","Practice document 014"],["8021","Practice document 015"],["8022","Practice document 016"],["8023","Practice document 017"],["8024","Practice document 018"],["8025","Practice document 019"],["8026","Practice document 020"],["8027","Practice document 021"],["8028","Practice document 022"],["8029","Practice document 023"],["8030","Practice document 024"],["8031","Practice document 025"],["8032","Practice document 026"],["8033","Practice document 027"],["8034","Practice document 028"],["8035","Practice document 029"],["8036","Practice document 030"],["8037","Practice document 031"],["8038","Practice document 032"],["8039","Practice document 033"],["8040","Practice document 034"],["8041","Practice document 035"],["8042","Practice document 036"],["8043","Practice document 037"],["8044","Practice document 038"],["8045","Practice document 039"],["8046","Practice document 040"],["8047","Practice document 041"],["8048","Practice document 042"],["8049","Practice document 043"],["8050","Practice document 044"],["8051","Practice document 045"],["8052","Practice document 046"],["8053","Practice document 047"],["8054","Practice document 048"],["8055","Practice document 049"],["8056","Practice document 050"],["8057","Practice document 051"],["8058","Practice document 052"],["8059","Practice document 053"],["8060","Practice document 054"],["8061","Practice document 055"],["8062","Practice document 056"],["8063","Practice document 057"],["8064","Practice document 058"],["8065","Practice document 059"],["8066","Practice document 060"],["8067","Practice document 061"],["8068","Practice document 062"],["8069","Practice document 063"],["8070","Practice document 064"],["8071","Practice document 065"],["8072","Practice document 066"],["8073","Practice document 067"],["8074","Practice document 068"],["8075","Practice document 069"],["8076","Practice document 070"],["8077","Practice document 071"],["8078","Practice document 072"],["8079","Practice document 073"],["8080","Practice document 074"],["8081","Practice document 075"],["8082","Practice document 076"],["8083","Practice document 077"],["8084","Practice document 078"],["8085","Practice document 079"],["8086","Practice document 080"],["8087","Practice document 081"],["8088","Practice document 082"],["8089","Practice document 083"],["8090","Practice document 084"],["8091","Practice document 085"],["8092","Practice document 086"],["8093","Practice document 087"],["8094","Practice document 088"],["8095","Practice document 089"],["8096","Practice document 090"],["8097","Practice document 091"],["8098","Practice document 092"],["8099","Practice document 093"],["8100","Practice document 094"],["8101","Practice document 095"],["8102","Practice document 096"],["8103","Practice document 097"],["8104","Practice document 098"],["8105","Practice document 099"],["8106","Practice document 100"],["8107","Practice document 101"],["8108","Practice document 102"],["8109","Practice document 103"],["8110","Practice document 104"],["8111","Practice document 105"],["8112","Practice document 106"],["8113","Practice document 107"],["8114","Practice document 108"],["8115","Practice document 109"],["8116","Practice document 110"],["8117","Practice document 111"],["8118","Practice document 112"],["8119","Practice document 113"],["8120","Practice document 114"],["8121","Practice document 115"],["8122","Practice document 116"],["8123","Practice document 117"],["8124","Practice document 118"],["8125","Practice document 119"],["8126","Practice document 120"],["8127","Practice document 121"],["8128","Practice document 122"],["8129","Practice document 123"],["8130","Practice document 124"],["8131","Practice document 125"],["8132","Practice document 126"],["8133","Practice document 127"],["8134","Practice document 128"],["8135","Practice document 129"],["8136","Practice document 130"],["8137","Practice document 131"],["8138","Practice document 132"],["8139","Practice document 133"],["8140","Practice document 134"],["8141","Practice document 135"],["8142","Practice document 136"],["8143","Practice document 137"],["8144","Practice document 138"],["8145","Practice document 139"],["8146","Practice document 140"],["8147","Practice document 141"],["8148","Practice document 142"]],"birchNew":[["9001","Affidavit"],["9002","Amended Complaint"],["9003","Appearance"],["9004","Complaint"],["9005","Motion"],["9006","Practice document 001"],["9007","Practice document 002"],["9008","Practice document 003"],["9009","Practice document 004"],["9010","Practice document 005"],["9011","Practice document 006"],["9012","Practice document 007"],["9013","Practice document 008"],["9014","Practice document 009"],["9015","Practice document 010"],["9016","Practice document 011"],["9017","Practice document 012"],["9018","Practice document 013"],["9019","Practice document 014"],["9020","Practice document 015"],["9021","Practice document 016"],["9022","Practice document 017"],["9023","Practice document 018"],["9024","Practice document 019"],["9025","Practice document 020"]],"willowNew":[["10001","Affidavit"],["10002","Amended Complaint"],["10003","Appearance"],["10004","Complaint"],["10005","Motion"],["10006","Practice document 001"],["10007","Practice document 002"],["10008","Practice document 003"],["10009","Practice document 004"],["10010","Practice document 005"],["10011","Practice document 006"],["10012","Practice document 007"],["10013","Practice document 008"],["10014","Practice document 009"],["10015","Practice document 010"],["10016","Practice document 011"],["10017","Practice document 012"],["10018","Practice document 013"],["10019","Practice document 014"],["10020","Practice document 015"],["10021","Practice document 016"],["10022","Practice document 017"],["10023","Practice document 018"],["10024","Practice document 019"],["10025","Practice document 020"],["10026","Practice document 021"],["10027","Practice document 022"],["10028","Practice document 023"],["10029","Practice document 024"],["10030","Practice document 025"],["10031","Practice document 026"],["10032","Practice document 027"],["10033","Practice document 028"]]};
+const safeText = text => String(text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const ilCourts = {birch:'Paper Birch Demo Court', willow:'Silver Willow Demo Court'};
+const ilIntents = {Appearance:'Enter an appearance', Motion:'Make a motion', Answer:'Respond with an answer', Complaint:'Start with a complaint', all:'Browse all sample types'};
+const aliases = {Appearance:'appear attend', Motion:'ask request', Answer:'respond', Complaint:'start claim'};
+const ilCodes = [];
+for (const [group, rows] of Object.entries(snapshot)) {
+  const court = group.startsWith('willow') ? 'willow' : 'birch';
+  const stage = group.endsWith('New') ? 'new' : 'existing';
+  for (const [id, name] of rows) {
+    ilCodes.push({id, name, key:group+'-'+id, courts:[court], stage, intent:name, terms:aliases[name] || ''});
+  }
+}
+let courts = fictionalCourts, codes = fictionalCodes, intents = fictionalIntents;
+const illinois = () => byId('dataset').value === 'illinois';
+const fixedCourt = () => illinois() ? 'birch' : 'moon';
+const contextNeeded = () => illinois() && !existing() && state.court && !state.contextReady;
+const contextType = 'Example claim';
+const tasks = {
+  A:'Choose Paper Moon, search for “map” and confirm the sample pair.',
+  B:'Explore “lantern” and try Clockwork Kite at the court check. Recover by switching to Paper Moon.',
+  C:'Choose “List sample items”. Inspect the suggestion, choose its court and find the inventory code.',
+  D:'Search for “map” across courts. Pick the tentative result, then narrow the scope to Paper Moon.'
+};
+const state = {variant:'A', scenario:'new', query:'', court:'', intent:'', code:null, gate:false, down:false, confirmed:false, message:''};
+const existing = () => state.scenario === 'existing';
+const inStage = code => code.stage === 'both' || code.stage === (existing() ? 'existing' : 'new');
+const inIntent = code => state.variant !== 'C' || state.intent === 'all' || code.intent === state.intent;
+const valid = code => Boolean(code && !contextNeeded() && !state.down && !code.disabled && inStage(code) && inIntent(code) &&
+  code.courts.includes(state.court) && (!existing() || state.court === fixedCourt()));
+const announce = message => { byId('announcement').textContent = message; };
+function resetChoices() {
+  state.court = existing() ? fixedCourt() : '';
+  state.limit = 8;
+  state.contextReady = existing();
+  state.intent = '';
+  state.code = null;
+  state.gate = false;
+  state.confirmed = false;
+  state.message = '';
+}
+function button(text, action, value = '') {
+  return '<button type="button" data-action="' + action + '" data-value="' + value + '">' + text + '</button>';
+}
+byId('variants').innerHTML = Object.entries(approaches).map(([key, [name, cue]]) =>
+  '<label class="variant"><input type="radio" name="variant" value="' + key + '"' + (key === 'A' ? ' checked' : '') +
+  '><span class="letter">' + key + '</span><span><b>' + name + '</b><small>' + cue + '</small></span></label>').join('');
+byId('variants').onchange = event => {
+  state.variant = event.target.value;
+  resetChoices();
+  render();
+  announce(approaches[state.variant][2]);
+};
+byId('dataset').onchange = () => {
+  courts = illinois() ? ilCourts : fictionalCourts;
+  codes = illinois() ? ilCodes : fictionalCodes;
+  intents = illinois() ? ilIntents : fictionalIntents;
+  state.query = state.scenario === 'none' ? 'meteor' : '';
+  resetChoices();
+  render();
+  announce('Study catalog changed. Start a new sample selection.');
+};
+byId('scenario').onchange = event => {
+  state.scenario = event.target.value;
+  state.down = state.scenario === 'outage';
+  if (state.scenario === 'none') state.query = 'meteor';
+  resetChoices();
+  render();
+  announce(byId('task').textContent);
+};
+function courtPicker(keys = Object.keys(courts)) {
+  if (existing()) return '<p class="fixed">Case DEMO-ORBIT-7 has a fixed court.<br><b>' + courts[fixedCourt()] + '</b></p>';
+  return '<div class="courts">' + keys.map(key =>
+    '<button class="pick" data-action="court" data-value="' + key + '" aria-pressed="' + (state.court === key) +
+    '"><b>' + courts[key] + '</b><small>' + (illinois() ? 'Fictional expanded catalog' : catalogs[key]) + '</small></button>').join('') + '</div>';
+}
+function review() {
+  const code = state.code;
+  const status = state.confirmed ? 'Confirmed in this demo' : valid(code) ? 'Court and code checked' :
+    code ? (contextNeeded() ? 'Tentative · check case type' : 'Tentative · choose a court') : 'Choose a document type';
+  return '<section class="panel"><h3>Your selection</h3><dl><dt>Court</dt><dd>' + (courts[state.court] || 'No court selected') +
+    '</dd><dt>Document type</dt><dd>' + (code ? safeText(code.name) + ' · ' + code.id : 'No code selected') +
+    '</dd></dl><p class="meta">' + status + '</p><p class="note">' + state.message +
+    '</p><button id="confirm" class="primary" data-action="confirm"' + (state.confirmed || !valid(code) ? ' disabled' : '') +
+    '>' + (state.confirmed ? 'Demo pair confirmed' : 'Confirm demo pair') + '</button></section>';
+}
+function search() {
+  if (contextNeeded()) return '<section id="search-section"><h3>Check the sample case type</h3><p class="hint">Small Claims · ' + contextType +
+    '</p>' + button('Use this sample case type', 'context') + '</section>';
+  const scope = state.court ? 'Showing codes for ' + courts[state.court] + '.' :
+    'Tentative results across study courts. Choose a court to check availability.';
+  const pins = illinois() && state.variant === 'D' && state.court ? codes.filter(c => valid(c) && Object.hasOwn(aliases,c.name)) : [];
+  const shortcuts = pins.length ? '<div class="pins"><b>Study shortcuts</b><p class="meta">Checked for this sample court, case type and stage.</p>' +
+    pins.map(c => button(safeText(c.name), 'code', c.key)).join('') + '</div>' : '';
+  return '<section class="section" id="search-section"><h3>Find a document type</h3><p class="' + (state.court ? 'scope' : 'note') +
+    '" id="scope">' + scope + '</p><label for="query">Keyword or exact code</label>' +
+    '<input type="search" id="query" placeholder="Search by sample term or exact code" aria-describedby="scope" autocomplete="off">' + shortcuts +
+    '<p id="count" class="count" role="status"></p><div id="results"></div></section>';
+}
+const normalize = text => text.toLowerCase().trim().replace(/[^a-z0-9]+/g, ' ').trim();
+function matchesQuery(code) {
+  const query = normalize(state.query);
+  if (!state.query.trim()) return true;
+  if (!query) return false;
+  if (query === normalize(code.id)) return true;
+  return query.split(' ').every(word => normalize(code.name + ' ' + code.terms).split(' ').some(term => term.startsWith(word)));
+}
+function showResults() {
+  const shortcuts = document.querySelector('.pins');
+  if (shortcuts) shortcuts.hidden = Boolean(state.query.trim());
+  const available = codes.filter(c => inStage(c) && inIntent(c) && (!state.court || c.courts.includes(state.court)));
+  const matches = available.filter(matchesQuery);
+  const offline = state.court === 'offline';
+  byId('count').textContent = offline ? 'The catalog could not be checked.' :
+    matches.length + (state.court ? ' scoped' : ' tentative') + (matches.length === 1 ? ' result' : ' results');
+  if (!matches.length) {
+    const title = offline ? 'Catalog unavailable' : available.length ? 'No matching document types' : 'No codes in this catalog';
+    const help = offline ? 'Choose another demo court to continue.' : available.length ? 'Try another sample term or clear the search to see the available types.' :
+      'This court lists no sample codes for this scope. Try another court.';
+    byId('results').innerHTML = '<div class="empty"><b>' + title + '</b><p>' + help + '</p>' +
+      (available.length ? button('Clear search', 'clear') : button('Change court', 'change-court')) + '</div>';
+    return;
+  }
+  byId('results').innerHTML = matches.slice(0, state.limit).map(c => {
+    const action = c.disabled ? 'Unavailable' : state.code === c ? 'Selected' : state.court ? 'Select' : 'Explore';
+    return '<div class="result"><div><b>' + safeText(c.name) + '</b><span class="meta">' + c.id +
+      (c.disabled ? ' · Sample code unavailable' : state.court ? '' : ' · Tentative' + (illinois() ? ' · ' + courts[c.courts[0]] : '')) +
+      '</span></div><button data-action="code" data-value="' + (c.key || c.id) + '" aria-label="' + action + ' ' + safeText(c.name) + ' · ' + c.id +
+      (!state.court && illinois() ? ' · ' + courts[c.courts[0]] : '') + '"' +
+      (c.disabled ? ' disabled' : '') + '>' + action + '</button></div>';
+  }).join('') + (matches.length > state.limit ? button('Show more results', 'more') : '');
+}
+function guided() {
+  const options = Object.entries(intents).filter(([key]) => key === 'all' || codes.some(c => inStage(c) && c.intent === key && !c.disabled));
+  const intent = '<section class="section"><h3>What do you want to do?</h3><p class="hint">Use the closest description of your sample document.</p>' +
+    '<div class="courts">' + options.map(([key, label]) => '<button class="pick" data-action="intent" data-value="' + key +
+      '" aria-pressed="' + (state.intent === key) + '">' + label + '</button>').join('') + '</div></section>';
+  if (!state.intent) return intent + (existing() ? courtPicker() : '');
+  const candidates = Object.keys(courts).filter(key => codes.some(c => inStage(c) && inIntent(c) && !c.disabled && c.courts.includes(key)));
+  return intent + '<section class="section"><h3>' + (existing() ? 'Case court' : 'Suggested courts') + '</h3><p class="hint">' +
+    (existing() ? 'Your case supplies the court.' : 'These sample catalogs contain a type matching your intent. Choose a court to see its codes.') +
+    '</p>' + courtPicker(candidates) + '</section>' + (state.court ? search() : '');
+}
+function scopeRail() {
+  if (existing()) return courtPicker();
+  return '<label for="inline-scope">Court scope</label><select id="inline-scope"><option value="">All study courts · tentative</option>' +
+    Object.entries(courts).map(([key, name]) => '<option value="' + key + '"' + (state.court === key ? ' selected' : '') +
+    '>' + name + '</option>').join('') + '</select>';
+}
+function layout() {
+  const scoped = Boolean(state.court);
+  if (state.down) return '<section><h3>Court data unavailable</h3><p class="hint">The sample directory could not load. Restore the local sample data to check a court and code.</p>' +
+    button('Retry with sample data', 'retry') + '</section>' + review();
+  if (state.variant === 'D') {
+    const scope = '<section class="rail">' + scopeRail() + '</section>';
+    // Keep scope before results and confirmation after results in keyboard and mobile order.
+    return scope + search() + review();
+  }
+  let body;
+  if (state.variant === 'C') body = guided();
+  if (state.variant === 'A') body = '<section class="section"><h3>' + (existing() ? 'Case court' : (illinois() ? 'Choose a sample court' : 'Choose a fictional court')) +
+    '</h3><p class="hint">' + (existing() ? 'The search uses the court on your case.' : 'Your choice opens its catalog of document types.') +
+    '</p>' + courtPicker() + '</section>' + (scoped ? search() : '');
+  if (state.variant === 'B') {
+    if (state.gate) {
+      body = '<section><h3>Check the candidate at a court</h3><p class="hint"><b>' + safeText(state.code.name) + ' · ' + state.code.id +
+        '</b> is tentative. Pick a court to check its catalog.</p>' + courtPicker() + '</section>' + button('Back to broad results', 'broad');
+    } else {
+      body = (existing() ? courtPicker() : scoped ? '<details id="scope-editor"><summary>Change court scope</summary>' +
+        courtPicker() + button('Return to broad results', 'broad') + '</details>' : '') + search();
+    }
+  }
+  return '<div class="stack">' + body + '</div>' + review();
+}
+function render(focusSelector) {
+  const {variant, scenario} = state;
+  byId('study-title').textContent = variant + ' · ' + approaches[variant][2];
+  byId('task').textContent = scenario === 'existing' ? 'Find “orbit” for case DEMO-ORBIT-7. Check which court the case supplies.' :
+    scenario === 'none' ? 'Look for “meteor” in a sample catalog. Clear the unmatched term and choose an available type.' :
+    scenario === 'outage' && state.down ? 'Try to confirm during the outage, then retry with the local sample data.' : tasks[variant];
+  if (illinois()) {
+    const ilTasks = {A:'Choose Paper Birch Demo Court and use the supplied Small Claims example. Find the exact label “Complaint”.',
+      B:'Explore “Complaint”, then check its ID at Paper Birch Demo Court. Try the Silver Willow Demo Court candidate to see a mismatch.',
+      C:'Choose “Start with a complaint”. Pick a suggested court and check the supplied case type.',
+      D:'Choose Paper Birch Demo Court and the supplied case type. Try its Complaint shortcut, then change scope.'};
+    if (scenario === 'existing') byId('task').textContent = 'Use the fixed Paper Birch sample case. Try Appearance, Motion or Answer. Search for “respond” to try a study alias.';
+    if (scenario === 'new' || (scenario === 'outage' && !state.down)) byId('task').textContent = ilTasks[variant];
+  }
+  byId('context-note').hidden = !illinois();
+  byId('context-note').textContent = existing() ?
+    'Synthetic existing case · Paper Birch Demo Court · Family · Example record request. Labels and IDs from an invented practice catalog.' :
+    'Synthetic new filing · Small Claims · ' + contextType + '. Each county uses its own case type ID. Examples are for comparison only.';
+  byId('work').className = 'work' + (variant === 'D' && !state.down ? ' split' : '');
+  byId('work').innerHTML = layout();
+  if (byId('query')) {
+    byId('query').value = state.query;
+    showResults();
+  }
+  if (focusSelector) document.querySelector(focusSelector)?.focus();
+}
+function chooseCourt(key, focus) {
+  if (existing() || state.down || (key && !Object.hasOwn(courts, key))) return;
+  const previous = state.court;
+  const pending = state.code;
+  state.limit = 8;
+  state.court = key;
+  if (previous !== key) state.contextReady = false;
+  state.gate = false;
+  state.confirmed = false;
+  state.message = '';
+  if (pending && previous !== key) {
+    if (!previous && contextNeeded() && pending.courts.includes(key)) state.message = 'Check the sample case type to validate this candidate.';
+    else if (!previous && valid(pending)) state.message = pending.id + ' checked for ' + courts[key] + '.';
+    else {
+      state.code = null;
+      state.message = previous ? 'Court scope changed. Select a code again.' : key === 'offline' ?
+        'The catalog is offline. The tentative choice was cleared.' : pending.id + ' is unavailable at this court. Choose another court or code.';
+    }
+  }
+  render(contextNeeded() && focus === '#query' ? '[data-action="context"]' : focus);
+  announce(state.message || (key ? courts[key] + ' selected.' : 'Showing tentative results.'));
+}
+byId('work').onchange = event => {
+  if (event.target.id === 'inline-scope') chooseCourt(event.target.value, '#inline-scope');
+};
+byId('work').oninput = event => {
+  if (event.target.id === 'query') {
+    state.query = event.target.value;
+    state.limit = 8;
+    if (state.code && !matchesQuery(state.code)) {
+      state.code = null;
+      state.confirmed = false;
+      state.message = 'Search changed. Choose a matching code.';
+      document.querySelector('.panel').outerHTML = review();
+      announce(state.message);
+    }
+    showResults();
+  }
+};
+byId('work').onclick = event => {
+  const control = event.target.closest('button');
+  if (!control || control.disabled) return;
+  const {action, value} = control.dataset;
+  switch (action) {
+    case 'court':
+      chooseCourt(value, '#query');
+      break;
+    case 'change-court':
+      if (existing()) return;
+      if (state.variant === 'B') {
+        byId('scope-editor').open = true;
+        byId('scope-editor').querySelector('button').focus();
+      } else if (state.variant === 'D') chooseCourt('', '#inline-scope');
+      else chooseCourt('', '[data-action="court"]');
+      break;
+    case 'intent':
+      resetChoices();
+      state.intent = value;
+      render(existing() ? '#query' : '[data-action="court"]');
+      announce(existing() ? 'Showing matches at the case court.' : 'Suggested courts ready. Choose a court.');
+      break;
+    case 'code': {
+      const candidate = codes.find(c => (c.key || c.id) === value);
+      if (!candidate || candidate.disabled || state.down || !inStage(candidate) || !inIntent(candidate) || (state.court && !valid(candidate))) return;
+      state.code = candidate;
+      state.confirmed = false;
+      state.gate = state.variant === 'B' && !state.court;
+      state.message = state.court ? 'Ready to confirm this sample pair.' : 'Tentative choice. Choose a court to check ' + candidate.id + '.';
+      render(state.gate ? '[data-action="court"]' : state.court ? '#confirm' : '#inline-scope');
+      announce(state.message);
+      break;
+    }
+    case 'more': {
+      const oldCount = state.limit;
+      state.limit += 16;
+      showResults();
+      const row = document.querySelectorAll('.result')[oldCount];
+      row.tabIndex = -1;
+      row.focus();
+      break;
+    }
+    case 'clear':
+      state.query = '';
+      render('#query');
+      break;
+    case 'broad':
+      state.court = '';
+      state.confirmed = false;
+      state.gate = false;
+      state.code = null;
+      state.message = 'Back to tentative results.';
+      render('#query');
+      announce(state.message);
+      break;
+    case 'retry':
+      state.down = false;
+      state.message = 'Sample directory restored.';
+      render('#inline-scope, [data-action="court"], [data-action="intent"], #query');
+      announce(state.message);
+      break;
+    case 'context':
+      state.contextReady = true;
+      if (state.code && !valid(state.code)) state.code = null;
+      state.message = state.code ? 'Candidate checked for this sample court and case type.' : 'Sample case type checked.';
+      render(state.code ? '#confirm' : state.variant === 'D' && !state.query.trim() ? '.pins button' : '#query');
+      announce(state.message);
+      break;
+    case 'confirm':
+      if (!valid(state.code) || state.confirmed) return;
+      state.confirmed = true;
+      state.message = 'Confirmed for this demo only. Nothing was filed.';
+      render();
+      document.querySelector('.panel h3').tabIndex = -1;
+      document.querySelector('.panel h3').focus();
+      announce(state.message);
+      break;
+  }
+};
+resetChoices();
+render();
+</script>
+</body>
+</html>
