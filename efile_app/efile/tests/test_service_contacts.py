@@ -404,7 +404,7 @@ def test_correction_review_keeps_feedback_visible_with_stale_recipients(client, 
     monkeypatch.setattr("efile.views.review.get_case_questions", lambda draft: [])
     monkeypatch.setattr(
         "efile.services.corrections.correction_readiness",
-        lambda draft: [{"message": "Fix the court choice.", "url": "/case/"}],
+        lambda draft, **kwargs: [{"message": "Fix the court choice.", "url": "/case/"}],
     )
     response = client.get(reverse("case_review", args=["illinois"]) + f"?draft={db_draft.pk}")
     assert response.status_code == 200

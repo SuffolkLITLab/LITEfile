@@ -668,21 +668,19 @@ def test_a_plan_without_a_case_stays_unlinked(client, signed_in):
 
 
 @pytest.mark.django_db
-def test_a_filing_started_from_a_linked_plan_goes_into_that_case(client, signed_in, monkeypatch):
+def test_a_filing_started_from_a_linked_plan_goes_into_that_case(client, signed_in):
     plan = configured_plan(signed_in)
     plan.case_tracking_id = "tracking-123"
     plan.docket_number = "2025MR000123"
     plan.case_title = "In re Ada Lovelace"
     plan.save()
-    monkeypatch.setattr(
-        "efile.services.filing_plans.resolve_plan_case_codes",
-        lambda plan: dict.fromkeys(("case_category_code", "case_type_code", "lead_filing_type_code"), ""),
-    )
-
-    client.post(reverse("start_filing_from_plan", kwargs={"jurisdiction": "illinois", "plan_id": plan.pk}))
+    with patch("efile.services.filing_plans._codes") as codes:
+        client.post(reverse("start_filing_from_plan", kwargs={"jurisdiction": "illinois", "plan_id": plan.pk}))
+    codes.assert_not_called()
 
     started = FilingDraft.objects.filter(plan=plan).exclude(pk=signed_in.pk).get()
     assert started.existing_case == ExistingCase.EXISTING
+    assert started.case_category_code == started.case_type_code == ""
     assert started.previous_case_id == "tracking-123"
     assert started.docket_number == "2025MR000123"
 
@@ -707,6 +705,7 @@ def test_confirming_a_case_teaches_the_plan_where_to_file_next(client, signed_in
     signed_in.previous_case_id = "tracking-123"
     signed_in.docket_number = "2025MR000123"
     signed_in.case_title = "In re Ada Lovelace"
+    signed_in.case_type_code = "CONFIDENTIAL"
     signed_in.save()
 
     from efile.tests.helpers import loaded_case_snapshot
@@ -720,6 +719,7 @@ def test_confirming_a_case_teaches_the_plan_where_to_file_next(client, signed_in
     plan.refresh_from_db()
     assert plan.case_tracking_id == "tracking-123"
     assert plan.docket_number == "2025MR000123"
+    assert plan.case_type_name == plan.title == "CONFIDENTIAL"
 
 
 @pytest.mark.django_db
@@ -738,3 +738,62 @@ def test_saying_a_case_is_not_mine_unlinks_the_plan(client, signed_in, monkeypat
     plan.refresh_from_db()
     assert not plan.is_linked_to_a_case
     assert FilingPlan.objects.filter(pk=plan.pk).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("title", ["Name Change", "My own title"])
+def test_masked_case_keeps_the_plan_and_hides_the_old_name(client, signed_in, title):
+    from efile.services.filing_plans import create_draft_from_plan, link_case_to_plan
+    from efile.tests.helpers import loaded_case_snapshot
+
+    plan = configured_plan(signed_in)
+    plan.title = title
+    plan.save()
+    link_case_to_plan(plan, case_tracking_id="case", docket_number="number")
+    draft = create_draft_from_plan(signed_in.user, plan)
+    reviewed_document(draft=draft, role="lead", name="motion.pdf")
+    sign_in(client, draft.user, draft)
+    snapshot = loaded_case_snapshot(draft, confirmed=False)
+    snapshot.update(case_type_code="CONFIDENTIAL", case_category_code="CONFIDENTIAL")
+    with patch("efile.services.existing_cases.fetch_case", return_value=snapshot):
+        assert (
+            client.post(reverse("case_confirmation", args=[draft.jurisdiction]), {"confirmed": "yes"}).status_code
+            == 302
+        )
+    plan.refresh_from_db()
+    assert plan.case_type_name == "CONFIDENTIAL"
+    assert plan.title == ("CONFIDENTIAL" if title == "Name Change" else title)
+    assert client.get(CHECKLIST_URL).status_code == 200
+    draft.refresh_from_db()
+    assert draft.plan == plan
+
+
+@pytest.mark.django_db
+def test_old_plans_only_hide_the_label_the_court_masked(draft):
+    from importlib import import_module
+
+    from django.apps import apps
+    from django.db import connection
+
+    plan = configured_plan(draft)
+    plan.case_tracking_id = "case"
+    plan.save()
+    draft.previous_case_id = "case"
+    draft.existing_case = ExistingCase.EXISTING
+    draft.existing_case_snapshot = {"case_type_code": "SEALED"}
+    draft.save()
+    other = FilingPlan.objects.create(
+        user=draft.user,
+        jurisdiction=draft.jurisdiction,
+        court_code="other",
+        case_tracking_id="case",
+        case_type_name=plan.case_type_name,
+        title=plan.title,
+    )
+    migration = import_module("efile.migrations.0057_mask_linked_case_names")
+    vars(migration)["mask_old_plans"](apps, connection.schema_editor())
+    plan.refresh_from_db()
+    other.refresh_from_db()
+    assert plan.title == plan.case_type_name == "CONFIDENTIAL"
+    assert plan.case_category_name == "Miscellaneous"
+    assert other.title == other.case_type_name == "Name Change"

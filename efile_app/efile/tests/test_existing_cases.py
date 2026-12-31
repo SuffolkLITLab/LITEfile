@@ -191,7 +191,8 @@ def test_switch_to_new_clears_import_and_quote(imported):
 @pytest.mark.django_db
 def test_crafted_party_edit_remove_and_extraction_do_not_change_court(imported, client, monkeypatch):
     monkeypatch.setattr(
-        "efile.views.parties.get_party_types", lambda draft: [{"code": "1", "name": "Role", "required": False}]
+        "efile.views.parties.get_party_types",
+        lambda draft, **kwargs: [{"code": "1", "name": "Role", "required": False}],
     )
     party = imported.parties.filter(source="court").first()
     before = read_case_data(imported)["filing_parties"]
@@ -360,7 +361,7 @@ def test_browser_lookup_confirmation_party_selection_review(imported, client, li
     )
     monkeypatch.setattr("efile.services.existing_cases.fetch_case", lambda *args: copy.deepcopy(snapshot))
     types = [{"code": p["party_type"], "name": p["party_type_name"], "required": False} for p in snapshot["parties"]]
-    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: types)
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft, **kwargs: types)
     monkeypatch.setattr("efile.views.parties.get_case_questions", lambda draft: [])
     monkeypatch.setattr("efile.views.review.get_case_questions", lambda draft: [])
     config = {
@@ -386,7 +387,8 @@ def test_browser_lookup_confirmation_party_selection_review(imported, client, li
 @pytest.mark.django_db
 def test_explicit_new_party_stays_new_and_survives_reconfirmation(imported, client, monkeypatch):
     monkeypatch.setattr(
-        "efile.views.parties.get_party_types", lambda draft: [{"code": "20641", "name": "Defendant", "required": False}]
+        "efile.views.parties.get_party_types",
+        lambda draft, **kwargs: [{"code": "20641", "name": "Defendant", "required": False}],
     )
     response = client.post(reverse("parties", kwargs={"jurisdiction": "illinois"}), {"action": "add"})
     assert response.status_code == 302
@@ -553,7 +555,7 @@ def test_account_link_does_not_merge_an_added_party_by_name(imported):
 
 @pytest.mark.django_db
 def test_revisiting_people_preserves_selection_separately_from_account_link(imported, client, monkeypatch):
-    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: [])
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft, **kwargs: [])
     party, other = list(imported.parties.filter(source="court"))[:2]
     filer = imported.parties.get(role="filer")
     filer.first_name, filer.last_name = party.first_name, party.last_name
@@ -571,7 +573,7 @@ def test_revisiting_people_preserves_selection_separately_from_account_link(impo
 @pytest.mark.django_db
 def test_existing_case_accepts_original_roster_without_newly_required_role(imported, client, monkeypatch):
     types = [{"code": "missing-required-role", "name": "Required role", "required": True}]
-    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: types)
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft, **kwargs: types)
     before = imported.parties.count()
     ensure_required_parties(imported, types)
     selected = imported.parties.filter(source="court").first()
@@ -756,7 +758,7 @@ def test_blocked_confirmation_still_shows_the_court_roster(imported, client, mon
 
 @pytest.mark.django_db
 def test_claiming_a_court_party_hides_only_the_account_roster_row(imported, client, monkeypatch):
-    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: [])
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft, **kwargs: [])
     url = reverse("parties", kwargs={"jurisdiction": "illinois"})
     filer = imported.parties.get(role="filer")
     before = client.get(url)
@@ -803,7 +805,7 @@ def test_identified_party_with_incomplete_name_can_confirm_and_prepare_fees(impo
     assert import_ready(imported)
     party = imported.parties.get(external_party_id=entity_id(entity))
     assert party_is_complete(party)
-    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: [])
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft, **kwargs: [])
     page = client.get(reverse("parties", args=["illinois"]))
     assert party in [row["party"] for row in page.context["filing_for_candidates"]]
     expected_label = surname or "**Secured**"
@@ -841,3 +843,29 @@ def test_identified_party_with_incomplete_name_can_confirm_and_prepare_fees(impo
     prepared = prepare_efile_payload(payload, imported.jurisdiction, imported.court_code, draft=imported)
     assert prepared["users"] == prepared["other_parties"] == []
     assert prepared["al_court_bundle"][0]["filing_parties"] == [party.external_party_id]
+
+
+@pytest.mark.django_db
+def test_outgoing_case_saves_verified_numeric_ids_only_in_the_snapshot(imported, monkeypatch):
+    from unittest.mock import Mock
+
+    snapshot = {**imported.existing_case_snapshot, "case_category_code": "Civil", "case_type_code": "CONFIDENTIAL"}
+    apply_case(imported, snapshot)
+    payload = payload_for(imported)
+    payload.update(efile_case_category="99", efile_case_type="88")
+    response = Mock(status_code=200)
+    response.json.return_value = [
+        {
+            "caseTrackingID": imported.previous_case_id,
+            "caseDocketID": imported.docket_number,
+            "caseCourt": {"identificationID": imported.court_code},
+            "caseCategoryText": "06198",
+            "caseTypeText": "310346",
+        }
+    ]
+    monkeypatch.setattr("requests.get", Mock(return_value=response))
+    reconcile_case_parties(payload, imported, imported.jurisdiction, imported.court_code, token="token")
+    assert (payload["efile_case_category"], payload["efile_case_type"]) == ("06198", "310346")
+    imported.refresh_from_db()
+    assert imported.existing_case_snapshot == {**snapshot, "verified_codes": ["06198", "310346"]}
+    assert imported.case_type_code == "CONFIDENTIAL"

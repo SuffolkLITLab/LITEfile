@@ -7,6 +7,7 @@ from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingParty
 from efile.party_sides import PartySide, side_for_party_type_name
 from efile.services.current_drafts import ensure_current_draft
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.drafts import draft_snapshot
 from efile.services.efsp_validation import party_validation, validate_party
 from efile.services.extracted_parties import party_display_name
@@ -46,7 +47,13 @@ def party_details(request, jurisdiction):
         messages.error(request, "Party details already on the court case cannot be changed here.")
         return redirect("parties", jurisdiction=jurisdiction)
     filer_row = FilingParty.objects.filter(draft=draft, role="filer").first()
-    party_types = get_party_types(draft)
+    try:
+        party_types = get_party_types(draft, token=get_tyler_token(request, jurisdiction))
+    except DocketLoginRequired:
+        return redirect("efile_login", jurisdiction=jurisdiction)
+    except ValueError as error:
+        messages.error(request, str(error))
+        return redirect("case_confirmation", jurisdiction=jurisdiction)
     party_type_names = {item["code"]: item["name"] for item in party_types}
     show_optional_address = not address_is_blank(party)
     # The filer's own court role, if they are a party. Another party can share

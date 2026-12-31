@@ -191,6 +191,7 @@ class FilingPlan(models.Model):
     already working through.
     """
 
+    user_id: int
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -241,6 +242,20 @@ class FilingPlan(models.Model):
 
     def __str__(self):
         return self.title or f"Filing plan #{self.pk}"
+
+    def mask_case_names(self, hidden):
+        """Replace a plan title only if it repeats the hidden name."""
+        updates = []
+        for field in hidden:
+            key = f"{field}_name"
+            name = getattr(self, key)
+            if name and name != "CONFIDENTIAL":
+                if self.title == name:
+                    self.title = "CONFIDENTIAL"
+                    updates.append("title")
+                setattr(self, key, "CONFIDENTIAL")
+                updates.append(key)
+        return updates
 
     @property
     def is_linked_to_a_case(self) -> bool:
@@ -443,6 +458,34 @@ class FilingDraft(models.Model):
 
     def __str__(self):
         return f"{self.get_status_display()} filing draft #{self.pk} ({self.jurisdiction})"
+
+    CASE_MASKS = {"CONFIDENTIAL", "SEALED", "**SECURED**"}
+
+    @property
+    def masked_case_fields(self):
+        if self.existing_case != ExistingCase.EXISTING:
+            return ()
+        return tuple(
+            field
+            for field in ("case_category", "case_type")
+            if str(self.existing_case_snapshot.get(f"{field}_code", getattr(self, f"{field}_code"))).upper()
+            in self.CASE_MASKS
+        )
+
+    def mask_case_names(self):
+        # Older drafts may still carry names from search even after the
+        # court replaced the corresponding IDs with CONFIDENTIAL.
+        for field in self.masked_case_fields:
+            setattr(self, f"{field}_name", "CONFIDENTIAL")
+
+    def public_classification(self):
+        """Apply the court's mask even when a view reloaded an older draft."""
+        hidden = self.masked_case_fields
+        return {
+            f"{field}_{part}": "CONFIDENTIAL" if field in hidden else getattr(self, f"{field}_{part}")
+            for field in ("case_category", "case_type")
+            for part in ("code", "name")
+        }
 
     @property
     def is_filing_into_found_case(self):

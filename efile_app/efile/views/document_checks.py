@@ -16,7 +16,9 @@ from django.views.decorators.http import require_http_methods
 
 from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingDocument, FilingDraft
+from efile.services.case_filing_types import case_fingerprint
 from efile.services.current_drafts import explicit_draft_id, get_current_draft
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.document_choices import filing_choices, save_document_type
 from efile.services.document_preparation import cleanup_unreferenced_uploads
 from efile.services.document_previews import document_storage_keys, preview_fingerprint
@@ -70,7 +72,8 @@ def document_check_html(request, document):
 
 @require_http_methods(["POST"])
 def document_checks(request, jurisdiction):
-    if not request.user.is_authenticated or not get_tyler_token(request, jurisdiction):
+    token = get_tyler_token(request, jurisdiction)
+    if not request.user.is_authenticated or not token:
         return JsonResponse({"error": "Sign in again to continue."}, status=401)
     if explicit_draft_id(request) is None:
         return JsonResponse({"error": "Reload this page before checking a document."}, status=409)
@@ -78,10 +81,22 @@ def document_checks(request, jurisdiction):
     action = request.POST.get("action", "")
     if draft is None or action not in ("confirm", "remove"):
         return JsonResponse({"error": "This filing is not available to edit."}, status=409)
+    code = request.POST.get("filing_type") if action == "confirm" else None
+    fingerprint = case_fingerprint(draft)
+    options = {}
+    if code is not None:
+        try:
+            options = {item["value"]: item for item in filing_choices(draft, token=token)}
+        except DocketLoginRequired as exc:
+            return JsonResponse({"error": str(exc)}, status=401)
+        except ValueError as exc:
+            return JsonResponse({"error": str(exc)}, status=400)
     with transaction.atomic():
         draft = FilingDraft.objects.select_for_update().get(pk=draft.pk)
         if draft.status not in ACTIVE_DRAFT_STATUSES:
             return JsonResponse({"error": "This filing is not available to edit."}, status=409)
+        if code is not None and case_fingerprint(draft) != fingerprint:
+            return JsonResponse({"error": "Your court case changed. Reload this page before continuing."}, status=409)
         inputs_token = request.POST.get("fee_inputs_token")
         if inputs_token is not None and inputs_token != fee_inputs_token(draft):
             # Payment will adopt the token returned below while keeping its
@@ -100,22 +115,17 @@ def document_checks(request, jurisdiction):
                 return JsonResponse({"error": "This file is not ready. Remove it and upload it again."}, status=409)
             if request.POST.get("preview_fingerprint") != preview_fingerprint([document]):
                 return JsonResponse({"error": "This file changed. Reload this page and check it again."}, status=409)
-            code = request.POST.get("filing_type")
             if code is not None:
-                try:
-                    options = {item["value"]: item for item in filing_choices(draft)}
-                    if code not in options:
-                        raise ValueError("Choose a type of document offered for this case.")
-                    option = options[code]
-                    save_document_type(
-                        document,
-                        code,
-                        option["text"],
-                        requires_amount=str(option.get("amountincontroversy", "")).lower() == "required",
-                    )
-                    invalidate_fee_quote(draft)
-                except ValueError as exc:
-                    return JsonResponse({"error": str(exc)}, status=400)
+                if code not in options:
+                    return JsonResponse({"error": "Choose a type of document offered for this case."}, status=400)
+                option = options[code]
+                save_document_type(
+                    document,
+                    code,
+                    option["text"],
+                    requires_amount=str(option.get("amountincontroversy", "")).lower() == "required",
+                )
+                invalidate_fee_quote(draft)
             document.preparation_reviewed_at = timezone.now()
             document.save(update_fields=["preparation_reviewed_at", "updated_at"])
             return JsonResponse({"success": True, "fee_inputs_token": fee_inputs_token(draft)})

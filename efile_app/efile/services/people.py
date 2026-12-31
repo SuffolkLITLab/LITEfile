@@ -11,7 +11,9 @@ from django.db import transaction
 from efile.models import FilingDocument, FilingDraft, FilingParty
 from efile.party_sides import PARTY_SIDE_KEYWORDS, PartySide, side_for_party_type_name
 from efile.services.appeals import appeal_questions
+from efile.services.case_filing_types import verified_case_codes
 from efile.services.document_checklists import party_type_keywords_for_role
+from efile.services.existing_cases import import_ready, needs_case_lookup
 from efile.services.extracted_parties import extracted_party_suggestions, party_display_name
 from efile.services.party_requirements import address_is_blank, address_is_complete, party_address_requirement
 from efile.utils.config_loader import config_loader
@@ -309,12 +311,24 @@ def filing_party_candidates(draft: FilingDraft) -> list[FilingParty]:
     ]
 
 
-def get_party_types(draft: FilingDraft) -> list[dict[str, Any]]:
+def get_party_types(draft: FilingDraft, *, token=None) -> list[dict[str, Any]]:
     if not draft.court_code or not draft.case_type_code:
         return []
+    case_type = draft.case_type_code
+    if draft.existing_case == ExistingCase.EXISTING:
+        # Navigation only needs a completeness hint, and cannot recheck a
+        # protected case. Do not use browser-supplied IDs before confirmation.
+        if not import_ready(draft) or (not token and needs_case_lookup(draft)):
+            return []
+        try:
+            _, case_type = verified_case_codes(draft, token)
+        except ValueError:
+            if not token:
+                return []
+            raise
     url = (
         f"{settings.EFSP_URL}/jurisdictions/{draft.jurisdiction}/codes/courts/"
-        f"{draft.court_code}/case_types/{draft.case_type_code}/party_types"
+        f"{draft.court_code}/case_types/{case_type}/party_types"
     )
     try:
         response = requests.get(url, timeout=10)

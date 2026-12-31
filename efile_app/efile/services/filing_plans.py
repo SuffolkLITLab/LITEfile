@@ -23,6 +23,7 @@ from django.db import transaction
 from django.utils.dateparse import parse_date
 
 from efile.models import FilingDocument, FilingDraft, FilingPlan
+from efile.services.case_filing_types import draft_filing_options
 from efile.services.document_checklists import (
     REQUIREMENT_LABELS,
     REQUIREMENT_ORDER,
@@ -255,6 +256,13 @@ def ensure_plan_for_draft(draft: FilingDraft) -> FilingPlan | None:
 
     plan = draft.plan
     if plan is not None:
+        # A redaction changes the labels, not which case the plan belongs to.
+        if (
+            draft.masked_case_fields
+            and plan.is_linked_to_a_case
+            and (plan.court_code, plan.case_tracking_id) == (draft.court_code, draft.previous_case_id)
+        ):
+            return plan
         if _plan_case(plan) == _draft_case(draft):
             return plan
         settled = FilingDraft.objects.filter(plan=plan).exclude(pk=draft.pk).exists() or plan.is_linked_to_a_case
@@ -599,11 +607,21 @@ def link_case_to_plan(
         plan.court_code = str(court_code)[:100]
         plan.court_name = str(court_name or plan.court_name)[:255]
         fields += ["court_code", "court_name"]
+    if plan.is_linked_to_a_case:
+        # A plan can be linked after the court has already masked the case.
+        matching = FilingDraft.objects.filter(
+            user_id=plan.user_id,
+            jurisdiction=plan.jurisdiction,
+            existing_case=ExistingCase.EXISTING,
+            court_code=plan.court_code,
+            previous_case_id=plan.case_tracking_id,
+        ).only("existing_case", "existing_case_snapshot", "case_category_code", "case_type_code")
+        fields.extend(plan.mask_case_names({field for draft in matching for field in draft.masked_case_fields}))
     plan.save(update_fields=sorted(set(fields)))
     return plan
 
 
-def filing_type_for_item(draft: FilingDraft, item_id: str) -> tuple[str, str]:
+def filing_type_for_item(draft: FilingDraft, item_id: str, *, token=None) -> tuple[str, str]:
     """Work out what the court calls the document answering this checklist item.
 
     A filer who has just added their proposed order should not then have to
@@ -624,7 +642,7 @@ def filing_type_for_item(draft: FilingDraft, item_id: str) -> tuple[str, str]:
         # updated hierarchy. Other checklist items keep their configured names.
         from efile.services.waiver_documents import waiver_filing_types
 
-        matches = waiver_filing_types(draft)
+        matches = waiver_filing_types(draft, token=token)
         if not matches:
             logger.info("No fee waiver filing type found for court %s", draft.court_code)
         return (str(matches[0]["code"]), matches[0]["name"]) if matches else ("", "")
@@ -632,13 +650,7 @@ def filing_type_for_item(draft: FilingDraft, item_id: str) -> tuple[str, str]:
     if not wanted or not (draft.court_code and draft.case_type_code):
         return "", ""
 
-    options = _codes(
-        draft.jurisdiction,
-        f"{draft.court_code}/filing_types/",
-        initial="false" if draft.existing_case == ExistingCase.EXISTING else "true",
-        category_id=draft.case_category_code,
-        type_id=draft.case_type_code,
-    )
+    options = draft_filing_options(draft, token=token, public_lookup=_codes)
     for name in wanted:
         code = _code_for_name(options, name)
         if code:
@@ -714,7 +726,9 @@ def resolve_plan_case_codes(plan: FilingPlan) -> dict[str, str]:
     """
 
     codes = {"case_category_code": "", "case_type_code": "", "lead_filing_type_code": ""}
-    if not plan.court_code:
+    # Linked plans go through case confirmation. Looking up the plan's names
+    # in the initial-filing catalog can select a different case type.
+    if not plan.court_code or plan.is_linked_to_a_case:
         return codes
 
     categories = _codes(

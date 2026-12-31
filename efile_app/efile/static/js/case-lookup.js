@@ -203,11 +203,7 @@
                     case_tracking_id: caseInfo.caseTrackingID,
                     case_docket_id: caseInfo.caseDocketID || enteredNumber,
                     entered_case_number: lookup.alternate_format || caseInfo.caseDocketID !== enteredNumber ? enteredNumber : "",
-                    case_title: caseInfo.caseTitle || "",
-                    case_category_code: caseInfo.caseCategoryCode || "",
-                    case_category_name: caseInfo.caseCategoryName || "",
-                    case_type_code: caseInfo.caseTypeCode || "",
-                    case_type_name: caseInfo.caseTypeName || "",
+                    case_title: caseInfo.caseTitle || ""
                 }),
             });
             const saved = await saveResponse.json();

@@ -1,11 +1,13 @@
 from django.db import transaction
 from django.db.models import Max
 from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingDocument, FilingDraft
 from efile.services.current_drafts import explicit_draft_id, get_current_draft
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.document_preparation import cleanup_uploads, store_prepared_document
 from efile.services.drafts import ACTIVE_DRAFT_STATUSES
 from efile.services.fee_quotes import fee_inputs_token, invalidate_fee_quote
@@ -14,9 +16,11 @@ from efile.utils.s3_upload_handler import S3UploadHandler
 from efile.views.document_checks import document_check_html
 
 
+@never_cache
 @require_http_methods(["GET", "POST"])
 def waiver_documents(request, jurisdiction):
-    if not request.user.is_authenticated or not get_tyler_token(request, jurisdiction):
+    token = get_tyler_token(request, jurisdiction)
+    if not request.user.is_authenticated or not token:
         return JsonResponse({"error": "Sign in again to continue."}, status=401)
     if explicit_draft_id(request) is None:
         return JsonResponse({"error": "Reload the payment page before adding a document."}, status=409)
@@ -26,7 +30,7 @@ def waiver_documents(request, jurisdiction):
     keys = []
     handler = S3UploadHandler()
     try:
-        options = waiver_filing_types(draft)
+        options = waiver_filing_types(draft, token=token)
         data = request.POST if request.method == "POST" else request.GET
         code = data.get("filing_type", "") or (str(options[0]["code"]) if options else "")
         selected = next((item for item in options if str(item["code"]) == code), None)
@@ -36,7 +40,13 @@ def waiver_documents(request, jurisdiction):
             )
         types, component = waiver_document_choices(draft, code)
         if request.method == "GET":
-            return JsonResponse({"filing_types": options, "selected": code, "document_types": types})
+            return JsonResponse(
+                {
+                    "filing_types": [{"code": item["code"], "name": item["name"]} for item in options],
+                    "selected": code,
+                    "document_types": types,
+                }
+            )
         document_type = next((item for item in types if str(item["code"]) == data.get("document_type")), None)
         if document_type is None:
             raise ValueError("Choose a confidentiality setting for this document.")
@@ -88,6 +98,8 @@ def waiver_documents(request, jurisdiction):
                     "check_html": document_check_html(request, document),
                 }
             )
+    except DocketLoginRequired as error:
+        return JsonResponse({"error": str(error)}, status=401)
     except ValueError as error:
         cleanup_uploads(handler, keys)
         return JsonResponse({"error": str(error)}, status=400)

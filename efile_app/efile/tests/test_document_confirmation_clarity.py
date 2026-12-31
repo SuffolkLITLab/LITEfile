@@ -45,7 +45,10 @@ def draft(client, django_user_model, monkeypatch):
     )
     monkeypatch.setattr(
         "efile.services.document_choices.filing_choices",
-        lambda draft: [{"value": "complaint", "text": "Complaint"}, {"value": "exhibit", "text": "Exhibit"}],
+        lambda draft, *, token=None: [
+            {"value": "complaint", "text": "Complaint"},
+            {"value": "exhibit", "text": "Exhibit"},
+        ],
     )
     monkeypatch.setattr(
         "efile.services.document_choices.service_choices",
@@ -195,7 +198,7 @@ def test_unknown_occupant_role_is_available_under_more_roles(client, draft, monk
         {"code": "plaintiff", "name": "Plaintiff", "required": True},
         {"code": "occupant", "name": "Unknown occupant", "required": False},
     ]
-    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: roles)
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft, **kwargs: roles)
     response = client.get(reverse("parties", args=[draft.jurisdiction]))
     assert response.status_code == 200
     assert response.context["other_party_types"] == [roles[1]]
@@ -209,7 +212,7 @@ def test_selected_optional_role_remains_visible(client, draft, monkeypatch):
         {"code": "occupant", "name": "Unknown occupant", "required": False},
     ]
     FilingParty.objects.create(draft=draft, role="filer", party_type="occupant")
-    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft: roles)
+    monkeypatch.setattr("efile.views.parties.get_party_types", lambda draft, **kwargs: roles)
     response = client.get(reverse("parties", args=[draft.jurisdiction]))
     assert response.context["other_party_types"] == []
     assert roles[1] in response.context["primary_party_types"]
@@ -238,7 +241,7 @@ def test_confirmation_browser_on_desktop_and_mobile(client, draft, live_server, 
     draft.save()
     monkeypatch.setattr(
         "efile.views.parties.get_party_types",
-        lambda draft: [
+        lambda draft, **kwargs: [
             {"code": "plaintiff", "name": "Plaintiff", "required": True},
             {"code": "defendant", "name": "Defendant", "required": True},
             {"code": "occupant", "name": "Unknown occupant", "required": False},

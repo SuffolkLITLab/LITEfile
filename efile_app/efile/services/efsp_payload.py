@@ -155,8 +155,8 @@ def prepare_efile_payload(efile_data, jurisdiction_id, court_id, *, draft=None, 
     from efile.services.service_contacts import bind_service
 
     lookups = _EfspLookups()
+    reconcile_case_parties(efile_data, draft, jurisdiction_id, court_id, token=service_token)
     add_cook_srl_reference(efile_data, draft, lookups=lookups)
-    reconcile_case_parties(efile_data, draft, jurisdiction_id, court_id)
     normalize_efile_payload(efile_data, jurisdiction_id, court_id, lookups=lookups)
     bind_service(efile_data, draft, lookups=lookups, token=service_token)
     from efile.services.filing_groups import group_filing_documents
@@ -171,7 +171,9 @@ def add_cook_srl_reference(payload, draft, *, lookups=None):
         return
     try:
         court = validated_code(draft.court_code)
-        case_type = validated_code(draft.case_type_code)
+        case_type = validated_code(
+            payload["efile_case_type"] if payload.get("previous_case_id") else draft.case_type_code
+        )
     except ValueError as error:
         raise PayloadValidationError("Choose a court and case type before continuing.") from error
     choices = (lookups or _EfspLookups()).get(

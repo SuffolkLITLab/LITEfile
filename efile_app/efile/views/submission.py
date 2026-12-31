@@ -12,12 +12,15 @@ from django.views.decorators.http import require_http_methods
 
 from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingDraft
+from efile.services.case_filing_types import CaseCodesChanged, check_saved_filing_types, verified_case_codes
 from efile.services.court_payments import payment_error, validate_filing_payment
 from efile.services.current_drafts import clear_current_draft, get_current_draft, resolve_explicit_draft
 from efile.services.disclaimers import validate_acceptance
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.document_previews import require_document_previews
 from efile.services.draft_urls import draft_url
 from efile.services.drafts import SUBMISSION_OUTCOME_STATUSES
+from efile.services.existing_cases import needs_case_lookup
 from efile.services.fee_quotes import fee_fingerprint, fee_quote_is_usable
 from efile.services.filing_availability import draft_unavailable_message
 from efile.services.filing_plans import mark_attached_items_filed
@@ -199,8 +202,26 @@ def _submit_draft(request, draft):
             {"success": False, "error_code": SubmissionErrorCode.FILING_UNAVAILABLE, "error": message}, status=403
         )
 
+    token = get_tyler_token(request, draft.jurisdiction)
     try:
         require_document_previews(draft)
+        if needs_case_lookup(draft):
+            verified_case_codes(draft, token, recheck=True)
+        checked_fingerprint = fee_fingerprint(draft)
+        if not draft.correction_of_id:
+            check_saved_filing_types(draft, token)
+    except CaseCodesChanged as error:
+        url = reverse("case_confirmation", args=[draft.jurisdiction])
+        return JsonResponse(
+            {
+                "success": False,
+                "error": str(error),
+                "error_actions": [{"label": "Confirm your court case", "url": draft_url(url, draft.pk)}],
+            },
+            status=412,
+        )
+    except DocketLoginRequired as error:
+        return JsonResponse({"success": False, "error": str(error)}, status=401)
     except ValueError as error:
         return JsonResponse({"success": False, "error": str(error)}, status=412)
 
@@ -215,7 +236,10 @@ def _submit_draft(request, draft):
 
         checked_correction = readiness_fingerprint(draft)
 
-        issues = correction_readiness(draft)
+        try:
+            issues = correction_readiness(draft, token=token)
+        except DocketLoginRequired as error:
+            return JsonResponse({"success": False, "error": str(error)}, status=401)
         if issues:
             return JsonResponse(
                 {
@@ -267,13 +291,16 @@ def _submit_draft(request, draft):
             draft.selected_payment_account_id,
             timeout=settings.EFILE_SUBMISSION_READ_TIMEOUT_SECONDS,
         ) as reservation:
-            return _submit_with_payment(request, draft, submission_data, acceptance, checked_correction, reservation)
+            return _submit_with_payment(
+                request, draft, submission_data, acceptance, checked_correction, reservation, checked_fingerprint
+            )
     except PaymentAccountBusy as error:
         return JsonResponse(payment_error(draft, error), status=412)
 
 
-def _submit_with_payment(request, draft, submission_data, acceptance, checked_correction, reservation):
-    checked_fingerprint = fee_fingerprint(draft)
+def _submit_with_payment(
+    request, draft, submission_data, acceptance, checked_correction, reservation, checked_fingerprint
+):
     try:
         validate_filing_payment(
             draft.jurisdiction,
@@ -329,6 +356,17 @@ def _submit_with_payment(request, draft, submission_data, acceptance, checked_co
         draft.mark_error({"status_code": response.status_code, "response": payload})
 
     reservation.uncertain = draft.status == FilingDraft.Status.ERROR
+    if draft.masked_case_fields and "api_response" in payload:
+        # The court receipt can echo the unmasked category name. Keep it
+        # with the submission, not in the browser's success or error JSON.
+        payload.pop("api_response")
+        if not payload.get("success"):
+            payload["error"] = (
+                "The court rejected this filing. Check your filing choices and try again."
+                if _confirmed_api_rejection(payload)
+                else "The court could not confirm this filing. Check its status before trying again."
+            )
+        return JsonResponse(payload, status=response.status_code)
     return response
 
 

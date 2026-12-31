@@ -15,13 +15,24 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from efile.models import FilingDraft, FilingParty
+from efile.models import FilingDraft, FilingParty, FilingPlan
 from efile.party_sides import side_for_party_type_name
 from efile.services.drafts import ACTIVE_DRAFT_STATUSES
 from efile.services.fee_quotes import FEE_QUOTE_FIELDS, fee_inputs_token, invalidate_fee_quote
 from efile.utils.efsp_security import validated_code, validated_jurisdiction
 from efile.utils.proxy_connection import get_headers
 from efile.workflow import ExistingCase
+
+
+def numeric_case_code(value):
+    """Tyler IDs are digit strings. A label or redaction is never an ID."""
+    return isinstance(value, str) and value.isascii() and value.isdecimal()
+
+
+def needs_case_lookup(draft):
+    return draft.existing_case == ExistingCase.EXISTING and not (
+        numeric_case_code(draft.case_category_code) and numeric_case_code(draft.case_type_code)
+    )
 
 
 class CaseImportError(ValueError):
@@ -258,6 +269,9 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
         "case_category_code": text(case.get("caseCategoryText")),
         "case_type_code": text(augmentation.get("caseTypeText")),
     }
+    for key in ("case_category_code", "case_type_code"):
+        if case_fields[key].upper() in FilingDraft.CASE_MASKS:
+            case_fields[key] = "CONFIDENTIAL"
     for key, value in case_fields.items():
         if len(value) > FilingDraft._meta.get_field(key).max_length:
             raise CaseImportError(
@@ -373,6 +387,21 @@ def apply_case(draft, snapshot):
     draft.refresh_from_db()
 
 
+def mask_linked_plans(draft):
+    """Don't let a plan repeat a search label that case details withheld."""
+    hidden = draft.masked_case_fields
+    if not hidden or not draft.previous_case_id:
+        return
+    for plan in FilingPlan.objects.select_for_update().filter(
+        user_id=draft.user_id,
+        jurisdiction=draft.jurisdiction,
+        court_code=draft.court_code,
+        case_tracking_id=draft.previous_case_id,
+    ):
+        if updates := plan.mask_case_names(hidden):
+            plan.save(update_fields=updates)
+
+
 def _apply_locked(current, snapshot):
     if current.existing_case_snapshot.get("tracking_id") not in {None, snapshot["tracking_id"]}:
         clear_case_import(current)
@@ -396,6 +425,8 @@ def _apply_locked(current, snapshot):
         keep.append(party.pk)
     current.parties.filter(source="court").exclude(pk__in=keep).delete()
     current.existing_case_snapshot = snapshot
+    current.mask_case_names()
+    mask_linked_plans(current)
     for key in SNAPSHOT_CASE_FIELDS:
         setattr(current, key, snapshot[key])
     if fee_inputs_token(current) != previous_fee_inputs:
@@ -435,15 +466,52 @@ def reusable_snapshot(draft):
     return timezone.now() - retrieved_at < SNAPSHOT_REUSE_WINDOW
 
 
-def load_case(draft, token):
+def _preview_classification(snapshot, search):
+    fields = ("case_category", "case_type")
+    codes = [snapshot[f"{key}_code"] for key in fields]
+    matched = (
+        search
+        and all(
+            search[key] == snapshot.get(key) for key in ("source_environment", "jurisdiction", "court", "tracking_id")
+        )
+        and docket_key(search["docket_number"]) == docket_key(snapshot["docket_number"])
+    )
+    if matched and not all(map(numeric_case_code, codes)):
+        pair = search["verified_codes"]
+        if all(not numeric_case_code(code) or code == found for code, found in zip(codes, pair, strict=True)):
+            snapshot["verified_codes"] = pair
+
+    # Ask for display names only for fields the court actually released.
+    names = {}
+    court = quote(snapshot["court"], safe="")
+    for key, endpoint, code in zip(fields, ("categories", "case_types"), codes, strict=True):
+        name = code
+        if numeric_case_code(code) and snapshot.get("jurisdiction"):
+            url = f"{settings.EFSP_URL}/jurisdictions/{snapshot['jurisdiction']}/codes/courts/{court}/{endpoint}/{code}"
+            try:
+                result = requests.get(url, timeout=10)
+                row = result.json() if result.ok else None
+                if isinstance(row, dict) and isinstance(row.get("name"), str):
+                    name = row["name"] or code
+            except (ValueError, requests.RequestException):
+                pass
+        names[f"{key}_name"] = name
+    return names
+
+
+def load_case(draft, token, *, search=None):
     """Fetch the court's case and store it as an unconfirmed preview."""
 
     try:
         snapshot = fetch_case(draft, token)
+        names = _preview_classification(snapshot, search)
         with transaction.atomic():
             current = _lock_case(draft, snapshot["court"], snapshot["tracking_id"])
             current.existing_case_snapshot = snapshot
-            current.save(update_fields=["existing_case_snapshot", "updated_at"])
+            mask_linked_plans(current)
+            for key, name in names.items():
+                setattr(current, key, name)
+            current.save(update_fields=["existing_case_snapshot", *names, "updated_at"])
         draft.refresh_from_db()
     except CaseImportError:
         try:
@@ -451,6 +519,7 @@ def load_case(draft, token):
                 current = _lock_case(draft, draft.court_code, draft.previous_case_id)
                 current.existing_case_snapshot = {
                     "status": "failed",
+                    **{f"{field}_code": "CONFIDENTIAL" for field in current.masked_case_fields},
                     "court": current.court_code,
                     "tracking_id": current.previous_case_id,
                 }
@@ -459,10 +528,11 @@ def load_case(draft, token):
         except CaseImportError:
             pass  # The draft moved on; there is no failed load of it to record.
         draft.refresh_from_db()
+        draft.mask_case_names()
         raise
 
 
-def reconcile_case_parties(payload, draft, jurisdiction, court):
+def reconcile_case_parties(payload, draft, jurisdiction, court, *, token=None):
     # efsp_payload imports this module; import its error lazily.
     from efile.services.efsp_payload import PayloadValidationError
 
@@ -480,8 +550,12 @@ def reconcile_case_parties(payload, draft, jurisdiction, court):
         False,
     ):
         raise PayloadValidationError("The filing does not match the confirmed court case.")
-    payload["efile_case_category"] = draft.case_category_code
-    payload["efile_case_type"] = draft.case_type_code
+    from efile.services.case_filing_types import verified_case_codes
+
+    try:
+        payload["efile_case_category"], payload["efile_case_type"] = verified_case_codes(draft, token)
+    except ValueError as exc:
+        raise PayloadValidationError(str(exc)) from exc
     payload.pop("efile_case_subtype", None)
     payload["docket_number"] = draft.docket_number
     expected = {

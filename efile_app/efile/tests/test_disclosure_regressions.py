@@ -356,7 +356,7 @@ def test_case_lookup_retries_illinois_docket_spacing_and_zero_padding(signed_in,
 
 
 def test_original_court_query_accepts_display_spacing_before_trying_alternatives():
-    from efile.api.suffolk_api_views import lookup_docket_records
+    from efile.services.docket_lookup import lookup_docket_records
 
     record = {"caseTrackingID": "ma-case", "caseDocketID": "1448CV001026"}
     response = Mock(status_code=200)
@@ -398,7 +398,7 @@ def test_case_lookup_accepts_short_and_full_years_on_first_response(signed_in, e
 
 @pytest.mark.parametrize("returned", ["1999L60001", "2018L60001"])
 def test_short_year_lookup_retries_with_century(returned):
-    from efile.api.suffolk_api_views import lookup_docket_records
+    from efile.services.docket_lookup import lookup_docket_records
 
     entered = returned[2:]
     record = {"caseTrackingID": "found", "caseDocketID": returned}
@@ -406,7 +406,7 @@ def test_short_year_lookup_retries_with_century(returned):
     def lookup(url, headers, spelling, *, timeout):
         return [record] if spelling == returned else []
 
-    with patch("efile.api.suffolk_api_views.fetch_docket_records", side_effect=lookup) as fetch:
+    with patch("efile.services.docket_lookup.fetch_docket_records", side_effect=lookup) as fetch:
         matches, alternate = lookup_docket_records("https://court.invalid", {}, entered, "illinois")
     assert matches == [record]
     assert alternate
@@ -415,7 +415,7 @@ def test_short_year_lookup_retries_with_century(returned):
 
 @pytest.mark.parametrize("on_first_response", [True, False])
 def test_short_year_lookup_rejects_distinct_cases_across_centuries(on_first_response):
-    from efile.api.suffolk_api_views import DocketLookupError, lookup_docket_records
+    from efile.services.docket_lookup import DocketLookupError, lookup_docket_records
 
     records = [
         {"caseTrackingID": "older-case", "caseDocketID": "1918L60001"},
@@ -427,7 +427,7 @@ def test_short_year_lookup_rejects_distinct_cases_across_centuries(on_first_resp
             return records.copy()
         return [record for record in records if record["caseDocketID"] == spelling]
 
-    with patch("efile.api.suffolk_api_views.fetch_docket_records", side_effect=lookup):
+    with patch("efile.services.docket_lookup.fetch_docket_records", side_effect=lookup):
         with pytest.raises(DocketLookupError, match="several possible cases"):
             lookup_docket_records("https://court.invalid", {}, "18L60001", "illinois")
 
@@ -444,15 +444,15 @@ def test_short_year_lookup_rejects_distinct_cases_across_centuries(on_first_resp
     ],
 )
 def test_year_variants_do_not_accept_other_case_numbers_or_change_other_states(entered, returned, state):
-    from efile.api.suffolk_api_views import lookup_docket_records
+    from efile.services.docket_lookup import lookup_docket_records
 
     record = {"caseTrackingID": "other-case", "caseDocketID": returned}
-    with patch("efile.api.suffolk_api_views.fetch_docket_records", side_effect=lambda *a, **kw: [record]):
+    with patch("efile.services.docket_lookup.fetch_docket_records", side_effect=lambda *a, **kw: [record]):
         assert lookup_docket_records("https://court.invalid", {}, entered, state) == ([], False)
 
 
 def test_explicit_full_year_match_takes_priority_over_padding_and_short_year_results():
-    from efile.api.suffolk_api_views import lookup_docket_records
+    from efile.services.docket_lookup import lookup_docket_records
 
     exact = {"caseTrackingID": "exact", "caseDocketID": "2018L60001"}
     records = [
@@ -460,7 +460,7 @@ def test_explicit_full_year_match_takes_priority_over_padding_and_short_year_res
         {"caseTrackingID": "short", "caseDocketID": "18L60001"},
         {"caseTrackingID": "padded", "caseDocketID": "2018L060001"},
     ]
-    with patch("efile.api.suffolk_api_views.fetch_docket_records", return_value=records) as fetch:
+    with patch("efile.services.docket_lookup.fetch_docket_records", return_value=records) as fetch:
         assert lookup_docket_records("https://court.invalid", {}, "2018L60001", "illinois") == ([exact], False)
     fetch.assert_called_once()
 
@@ -468,7 +468,7 @@ def test_explicit_full_year_match_takes_priority_over_padding_and_short_year_res
 def test_short_year_lookup_does_not_accept_a_match_when_an_alternate_fails():
     from requests.exceptions import Timeout
 
-    from efile.api.suffolk_api_views import lookup_docket_records
+    from efile.services.docket_lookup import lookup_docket_records
 
     def lookup(url, headers, spelling, *, timeout):
         if spelling == "1918L60001":
@@ -477,14 +477,14 @@ def test_short_year_lookup_does_not_accept_a_match_when_an_alternate_fails():
             return [{"caseTrackingID": "found", "caseDocketID": spelling}]
         return []
 
-    with patch("efile.api.suffolk_api_views.fetch_docket_records", side_effect=lookup):
+    with patch("efile.services.docket_lookup.fetch_docket_records", side_effect=lookup):
         with pytest.raises(Timeout):
             lookup_docket_records("https://court.invalid", {}, "18L60001", "illinois")
 
 
 @pytest.mark.parametrize("entered", ["2024 SC 43", "2024\u00a0SC\t43"])
 def test_parallel_docket_search_waits_for_all_matches_and_deduplicates(signed_in, entered):
-    from efile.api.suffolk_api_views import docket_spellings
+    from efile.services.docket_lookup import docket_spellings
 
     alternatives = docket_spellings(entered, "illinois")[1:]
     barrier = Barrier(len(alternatives), timeout=3)
