@@ -215,7 +215,8 @@ def test_checklist_previews_each_file_without_repeating_upload_rules(client, dra
 
 def test_new_file_type_is_saved_with_pdf_check(client, draft, added, monkeypatch):
     monkeypatch.setattr(
-        "efile.views.document_checks.filing_choices", lambda draft: [{"value": "exhibit", "text": "Exhibit"}]
+        "efile.views.document_checks.filing_choices",
+        lambda draft, *, token=None: [{"value": "exhibit", "text": "Exhibit"}],
     )
     response = client.post(checks(draft), confirm(added, filing_type="exhibit"))
     assert response.status_code == 200
@@ -226,7 +227,7 @@ def test_new_file_type_is_saved_with_pdf_check(client, draft, added, monkeypatch
 
 
 def test_unavailable_file_type_keeps_pdf_check_open(client, draft, added, monkeypatch):
-    monkeypatch.setattr("efile.views.document_checks.filing_choices", lambda draft: [])
+    monkeypatch.setattr("efile.views.document_checks.filing_choices", lambda draft, *, token=None: [])
     response = client.post(checks(draft), confirm(added, filing_type="wrong"))
     assert response.status_code == 400
     added.refresh_from_db()
