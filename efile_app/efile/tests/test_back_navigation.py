@@ -3,12 +3,11 @@ from urllib.parse import urlsplit
 
 import pytest
 from bs4 import BeautifulSoup
-from django.conf import settings
 from django.urls import reverse
 
 from efile.models import FilingDocument, FilingDraft, FilingParty
 from efile.services.current_drafts import CURRENT_DRAFT_SESSION_KEY
-from efile.tests.helpers import reviewed_document
+from efile.tests.helpers import loaded_case_snapshot, reviewed_document
 from efile.workflow import ExistingCase, WorkflowStepKey
 
 PARTY_TYPES = [
@@ -50,30 +49,21 @@ def _setup_signed_in_draft(
         existing_case=existing_case,
         court_code="cook:law1",
         court_name="Cook County Law Division",
-        case_category_code="civil",
+        case_category_code="100",
         case_category_name="Civil",
-        case_type_code="contract",
+        case_type_code="200",
         case_type_name="Contract",
         previous_case_id="case-track-1" if existing_case == ExistingCase.EXISTING else "",
         docket_number="2026-L-0001" if existing_case == ExistingCase.EXISTING else "",
         case_title="Doe v. Roe" if existing_case == ExistingCase.EXISTING else "",
-        existing_case_snapshot=(
-            {
-                "status": "loaded",
-                "confirmed": True,
-                "court": "cook:law1",
-                "tracking_id": "case-track-1",
-                "source_environment": settings.EFSP_URL,
-                "parties": [],
-            }
-            if existing_case == ExistingCase.EXISTING
-            else {}
-        ),
         selected_payment_account_id="pay-1",
         selected_payment_account_name="Visa",
         supplemental_fields=supplemental_fields or {"_filing_path_source": "question"},
         current_step=WorkflowStepKey.REVIEW,
     )
+    if existing_case == ExistingCase.EXISTING:
+        draft.existing_case_snapshot = loaded_case_snapshot(draft)
+        draft.save(update_fields=["existing_case_snapshot"])
     reviewed_document(
         draft=draft,
         role=FilingDocument.Role.LEAD,
