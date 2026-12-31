@@ -14,6 +14,10 @@ from efile.utils.efsp_security import validated_code, validated_jurisdiction
 from efile.utils.proxy_connection import get_headers
 
 
+class CaseCodesChanged(ValueError):
+    """Tyler now classifies the same case differently."""
+
+
 def case_fingerprint(draft):
     return hashlib.sha256(
         json.dumps(
@@ -114,12 +118,8 @@ def verified_case_codes(draft, token, *, recheck=False):
     except (requests.RequestException, ValueError) as exc:
         raise ValueError("We could not check this case's filing codes. Try again.") from exc
 
-    if changed:
-        raise ValueError("The court changed your case information. Find and confirm the case again.")
-    if not saved:
-        # Plans and older drafts may have skipped the original search. Never
-        # attach its response to a different case selected in another tab.
-        updated = {**snapshot, "verified_codes": list(codes)}
+    if changed or not saved:
+        # A response from a slow lookup must never modify another tab's case.
         unchanged = FilingDraft.objects.filter(
             pk=draft.pk,
             user_id=draft.user_id,
@@ -132,6 +132,16 @@ def verified_case_codes(draft, token, *, recheck=False):
             case_category_code=category,
             case_type_code=case_type,
         )
+        if changed:
+            # Force a new preview even if the old one is less than 15 minutes
+            # old. Keep the case and roster so the filer can confirm them.
+            stale = {**snapshot, "status": "stale", "confirmed": False}
+            stale.pop("verified_codes")
+            unchanged.filter(existing_case_snapshot=snapshot).update(
+                existing_case_snapshot=stale, quoted_fee_total="", quoted_fee_breakdown=[], quoted_fee_fingerprint=""
+            )
+            raise CaseCodesChanged("The court changed your case information. Confirm the case again before filing.")
+        updated = {**snapshot, "verified_codes": list(codes)}
         if not unchanged.filter(existing_case_snapshot=snapshot).update(existing_case_snapshot=updated):
             if not unchanged.filter(existing_case_snapshot=updated).exists():
                 raise ValueError("Your case details changed. Confirm the court case again.")

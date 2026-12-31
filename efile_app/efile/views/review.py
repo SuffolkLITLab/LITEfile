@@ -68,9 +68,18 @@ def case_review(request, jurisdiction):
         messages.error(request, "Choose a payment method before reviewing your filing.")
         return redirect("payment", jurisdiction=jurisdiction)
 
-    if not draft.correction_of_id:
+    # A filer who may already have sent this filing needs the warning even
+    # when Tyler cannot return any choices. Only validate editable filings.
+    issues = []
+    if draft.status == FilingDraft.Status.DRAFT:
         try:
-            check_saved_filing_types(draft, token)
+            if draft.correction_of_id:
+                from efile.services.corrections import correction_readiness
+
+                # This can fill in missing IDs. Price the resulting draft below.
+                issues = correction_readiness(draft, token=token)
+            else:
+                check_saved_filing_types(draft, token)
         except DocketLoginRequired:
             return redirect("efile_login", jurisdiction=jurisdiction)
         except ValueError as error:
@@ -177,12 +186,8 @@ def case_review(request, jurisdiction):
         "plan_missing_documents": documents_missing_from_envelope(draft.plan, draft),
     }
     if draft.correction_of_id:
-        from efile.services.corrections import correction_readiness, submission_url
+        from efile.services.corrections import submission_url
 
-        try:
-            issues = correction_readiness(draft, token=token)
-        except DocketLoginRequired:
-            return redirect("efile_login", jurisdiction=jurisdiction)
         context.update(
             correction_issues=issues,
             original_filing_url=submission_url(draft.correction_of),

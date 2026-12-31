@@ -15,7 +15,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from efile.models import FilingDraft, FilingParty
+from efile.models import FilingDraft, FilingParty, FilingPlan
 from efile.party_sides import side_for_party_type_name
 from efile.services.drafts import ACTIVE_DRAFT_STATUSES
 from efile.services.fee_quotes import FEE_QUOTE_FIELDS, fee_inputs_token, invalidate_fee_quote
@@ -387,6 +387,21 @@ def apply_case(draft, snapshot):
     draft.refresh_from_db()
 
 
+def mask_linked_plans(draft):
+    """Don't let a plan repeat a search label that case details withheld."""
+    hidden = draft.masked_case_fields
+    if not hidden or not draft.previous_case_id:
+        return
+    for plan in FilingPlan.objects.select_for_update().filter(
+        user_id=draft.user_id,
+        jurisdiction=draft.jurisdiction,
+        court_code=draft.court_code,
+        case_tracking_id=draft.previous_case_id,
+    ):
+        if updates := plan.mask_case_names(hidden):
+            plan.save(update_fields=updates)
+
+
 def _apply_locked(current, snapshot):
     if current.existing_case_snapshot.get("tracking_id") not in {None, snapshot["tracking_id"]}:
         clear_case_import(current)
@@ -411,6 +426,7 @@ def _apply_locked(current, snapshot):
     current.parties.filter(source="court").exclude(pk__in=keep).delete()
     current.existing_case_snapshot = snapshot
     current.mask_case_names()
+    mask_linked_plans(current)
     for key in SNAPSHOT_CASE_FIELDS:
         setattr(current, key, snapshot[key])
     if fee_inputs_token(current) != previous_fee_inputs:
@@ -470,9 +486,7 @@ def _preview_classification(snapshot, search):
     court = quote(snapshot["court"], safe="")
     for key, endpoint, code in zip(fields, ("categories", "case_types"), codes, strict=True):
         name = code
-        if numeric_case_code(code):
-            if not matched:
-                continue
+        if numeric_case_code(code) and snapshot.get("jurisdiction"):
             url = f"{settings.EFSP_URL}/jurisdictions/{snapshot['jurisdiction']}/codes/courts/{court}/{endpoint}/{code}"
             try:
                 result = requests.get(url, timeout=10)
@@ -494,6 +508,7 @@ def load_case(draft, token, *, search=None):
         with transaction.atomic():
             current = _lock_case(draft, snapshot["court"], snapshot["tracking_id"])
             current.existing_case_snapshot = snapshot
+            mask_linked_plans(current)
             for key, name in names.items():
                 setattr(current, key, name)
             current.save(update_fields=["existing_case_snapshot", *names, "updated_at"])
@@ -504,6 +519,7 @@ def load_case(draft, token, *, search=None):
                 current = _lock_case(draft, draft.court_code, draft.previous_case_id)
                 current.existing_case_snapshot = {
                     "status": "failed",
+                    **{f"{field}_code": "CONFIDENTIAL" for field in current.masked_case_fields},
                     "court": current.court_code,
                     "tracking_id": current.previous_case_id,
                 }
@@ -512,6 +528,7 @@ def load_case(draft, token, *, search=None):
         except CaseImportError:
             pass  # The draft moved on; there is no failed load of it to record.
         draft.refresh_from_db()
+        draft.mask_case_names()
         raise
 
 

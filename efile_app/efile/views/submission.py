@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods
 
 from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingDraft
-from efile.services.case_filing_types import check_saved_filing_types, verified_case_codes
+from efile.services.case_filing_types import CaseCodesChanged, check_saved_filing_types, verified_case_codes
 from efile.services.court_payments import payment_error, validate_filing_payment
 from efile.services.current_drafts import clear_current_draft, get_current_draft, resolve_explicit_draft
 from efile.services.disclaimers import validate_acceptance
@@ -210,6 +210,16 @@ def _submit_draft(request, draft):
         checked_fingerprint = fee_fingerprint(draft)
         if not draft.correction_of_id:
             check_saved_filing_types(draft, token)
+    except CaseCodesChanged as error:
+        url = reverse("case_confirmation", args=[draft.jurisdiction])
+        return JsonResponse(
+            {
+                "success": False,
+                "error": str(error),
+                "error_actions": [{"label": "Confirm your court case", "url": draft_url(url, draft.pk)}],
+            },
+            status=412,
+        )
     except DocketLoginRequired as error:
         return JsonResponse({"success": False, "error": str(error)}, status=401)
     except ValueError as error:

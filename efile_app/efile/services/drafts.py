@@ -311,10 +311,8 @@ def read_case_data(draft: FilingDraft | None) -> dict[str, Any]:
     _put(data, "existing_case", legacy_existing_case_value(draft.existing_case))
     _put(data, "court", draft.court_code)
     _put(data, "court_name", draft.court_name)
-    _put(data, "case_category", draft.case_category_code)
-    _put(data, "case_category_name", draft.case_category_name)
-    _put(data, "case_type", draft.case_type_code)
-    _put(data, "case_type_name", draft.case_type_name)
+    for key, value in draft.public_classification().items():
+        _put(data, key.removesuffix("_code"), value)
     _put(data, "case_subtype", draft.case_subtype_code)
     _put(data, "case_subtype_name", draft.case_subtype_name)
     _put(data, "filing_type", draft.filing_type_code)
@@ -716,10 +714,7 @@ def draft_snapshot(draft: FilingDraft | None) -> dict[str, Any] | None:
         "existing_case": draft.existing_case,
         "court_code": draft.court_code,
         "court_name": draft.court_name,
-        "case_category_code": draft.case_category_code,
-        "case_category_name": draft.case_category_name,
-        "case_type_code": draft.case_type_code,
-        "case_type_name": draft.case_type_name,
+        **draft.public_classification(),
         "case_subtype_code": draft.case_subtype_code,
         "case_subtype_name": draft.case_subtype_name,
         "filing_type_code": draft.filing_type_code,
@@ -732,7 +727,10 @@ def draft_snapshot(draft: FilingDraft | None) -> dict[str, Any] | None:
         "selected_payment_account_id": draft.selected_payment_account_id,
         "selected_payment_account_name": draft.selected_payment_account_name,
         "optional_services": draft.optional_services,
-        "extracted_guesses": draft.extracted_guesses,
+        "extracted_guesses": {
+            **(draft.extracted_guesses or {}),
+            **{key.replace("_", " "): "CONFIDENTIAL" for key in draft.masked_case_fields},
+        },
         "document_checklist_acknowledged": draft.document_checklist_acknowledged,
         "supplemental_fields": draft.supplemental_fields,
         "document_count": FilingDocument.objects.filter(draft=draft).count(),

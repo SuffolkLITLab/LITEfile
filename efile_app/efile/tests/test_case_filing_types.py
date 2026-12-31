@@ -638,7 +638,23 @@ def test_submit_rechecks_saved_ids_before_claiming_the_filing(client, masked_cas
     assert get.call_args.args[0].endswith("/cases")
     claim.assert_not_called()
     masked_case.refresh_from_db()
-    assert masked_case.existing_case_snapshot["verified_codes"] == ["100", "201"]
+    assert not masked_case.existing_case_snapshot["confirmed"]
+    assert "verified_codes" not in masked_case.existing_case_snapshot
+
+    # Follow the recovery link, keep the same court case and use the fresh pair.
+    url = submit.json()["error_actions"][0]["url"]
+    from django.utils import timezone
+
+    snapshot = {**loaded_case_snapshot(masked_case, confirmed=False), "retrieved_at": timezone.now().isoformat()}
+    with patch("efile.services.existing_cases.fetch_case", return_value=snapshot) as fetch:
+        assert client.get(url).status_code == 200
+        assert client.post(url, {"confirmed": "yes"}).status_code == 302
+    fetch.assert_called_once()
+    with patch("requests.get", side_effect=[court_response([search_case]), court_response([])]) as get:
+        assert client.get(reverse("case_filing_types", args=[masked_case.jurisdiction])).status_code == 200
+    assert get.call_args.kwargs["params"]["type_id"] == "200"
+    masked_case.refresh_from_db()
+    assert masked_case.existing_case_snapshot["verified_codes"] == ["100", "200"]
 
 
 def test_older_draft_cannot_reveal_a_search_name_or_cache_another_cases_ids(client, masked_case, search_case):
@@ -689,3 +705,83 @@ def test_fee_receipt_keeps_amounts_and_omits_hidden_classification(client, maske
         )
     assert result.status_code == 200
     assert result.json()["api_response"] == receipt
+
+
+@pytest.mark.parametrize("status", [FilingDraft.Status.ERROR, FilingDraft.Status.SUBMITTING])
+@pytest.mark.parametrize("correction", [True, False])
+def test_review_warns_when_the_court_may_already_have_the_filing(client, masked_case, status, correction):
+    draft = masked_case
+    draft.selected_payment_account_id = "payment"
+    draft.status = status
+    if correction:
+        draft.correction_of = FilingDraft.objects.create(user=draft.user, jurisdiction=draft.jurisdiction)
+    draft.save()
+    with patch("efile.services.case_filing_types.lookup_docket_records") as search:
+        review = client.get(reverse("case_review", args=[draft.jurisdiction]))
+    assert review.status_code == 200
+    assert review.context["submission_outcome_unknown"]
+    search.assert_not_called()
+
+
+def test_review_prices_a_correction_with_the_ids_it_just_loaded(client, masked_case, search_case):
+    from efile.services.fee_quotes import fee_inputs_token
+
+    draft = masked_case
+    draft.correction_of = FilingDraft.objects.create(user=draft.user, jurisdiction=draft.jurisdiction)
+    draft.save()
+    draft.documents.update(filing_type_code="motion")
+    with (
+        patch(
+            "requests.get",
+            side_effect=[court_response([search_case]), court_response([{"code": "motion", "name": "Motion"}])],
+        ),
+        patch("efile.services.efsp_payload._EfspLookups.get", return_value=[]),
+        patch("efile.services.corrections.storage_issues", return_value=[]),
+    ):
+        review = client.get(reverse("case_review", args=[draft.jurisdiction]))
+    draft.refresh_from_db()
+    assert draft.existing_case_snapshot["verified_codes"] == ["100", "200"]
+    assert review.context["fee_inputs_token"] == fee_inputs_token(draft)
+
+
+def test_failed_document_save_does_not_redisplay_an_old_search_name(client, masked_case):
+    import requests
+
+    draft = masked_case
+    draft.case_type_name = "Hidden search name"
+    draft.extracted_guesses = {"case type": "Hidden search name"}
+    draft.save()
+    pk = draft.documents.get().pk
+    with patch("requests.get", side_effect=requests.Timeout):
+        page = client.post(
+            reverse("extraction_review", args=[draft.jurisdiction]),
+            {
+                "existing_case": "existing",
+                "docket_number": draft.docket_number,
+                "document_id": pk,
+                "case_fingerprint": case_fingerprint(draft),
+                f"document_type_{pk}": "123",
+            },
+        )
+    assert b"CONFIDENTIAL" in page.content
+    assert b"Hidden search name" not in page.content
+    assert "Hidden search name" not in str(page.context["filing_draft"])
+
+
+def test_retry_resolves_public_names_even_without_the_search_result(client, confirmed_case):
+    from efile.services.existing_cases import CaseImportError
+
+    draft = confirmed_case
+    snapshot = {**loaded_case_snapshot(draft, confirmed=False), "jurisdiction": draft.jurisdiction}
+    draft.existing_case_snapshot = {}
+    draft.case_type_code = draft.case_category_code = ""
+    draft.save()
+    url = reverse("case_confirmation", args=[draft.jurisdiction])
+    with (
+        patch("efile.services.existing_cases.fetch_case", side_effect=[CaseImportError("Timeout"), snapshot]),
+        patch("requests.get", side_effect=[court_response({"name": "Civil"}), court_response({"name": "Contract"})]),
+    ):
+        assert b"Timeout" in client.get(url).content
+        assert client.post(url, {"confirmed": "yes"}).status_code == 302
+    draft.refresh_from_db()
+    assert (draft.case_category_name, draft.case_type_name) == ("Civil", "Contract")
