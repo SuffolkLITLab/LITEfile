@@ -168,23 +168,38 @@
         });
     }
 
+    // Coordinated above the server's 30s primary lookup + 15s alternate-spelling wave
+    // so the server can return its structured HTTP 504 timeout response before the browser aborts.
+    const CASE_LOOKUP_TIMEOUT_MS = 55000;
+    const CASE_LOOKUP_TIMEOUT_MESSAGE = "The court took too long to respond. This does not mean your case was not found. Your court and case number are still filled in — please try again.";
+    let activeLookupId = 0;
+
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
+        const lookupId = ++activeLookupId;
         errorBox.hidden = true;
         state.hidden = false;
         submitButton.disabled = true;
 
         try {
             if (!courtSelect.value && inferred && !manualCourt) await inferCourt();
+            if (lookupId !== activeLookupId) return;
             if (!courtSelect.value) throw new Error("Choose a court to search for your case.");
             const jurisdiction = apiUtils.getCurrentJurisdiction();
             const searchedCourt = courtSelect.selectedOptions[0];
             const enteredNumber = caseNumber.value.trim();
-            const lookup = await apiUtils.fetchJSON("/api/suffolk/lookup-case/", "GET", {
-                court: searchedCourt.value,
-                caseNumber: enteredNumber,
-                jurisdiction,
-            });
+            const lookup = await apiUtils.fetchJSON(
+                "/api/suffolk/lookup-case/",
+                "GET",
+                {
+                    court: searchedCourt.value,
+                    caseNumber: enteredNumber,
+                    jurisdiction,
+                },
+                null,
+                { timeout: CASE_LOOKUP_TIMEOUT_MS },
+            );
+            if (lookupId !== activeLookupId) return;
             if (!lookup.success || !lookup.caseInfo?.caseTrackingID) {
                 throw new Error(lookup.error || "We could not find a matching case. Check the court and case number.");
             }
@@ -206,11 +221,16 @@
                     case_title: caseInfo.caseTitle || ""
                 }),
             });
+            if (lookupId !== activeLookupId) return;
             const saved = await saveResponse.json();
             if (!saveResponse.ok || !saved.success) throw new Error(saved.error || "Could not save the case.");
             window.location.href = saved.redirect_url;
         } catch (error) {
-            errorBox.textContent = error.message;
+            if (lookupId !== activeLookupId) return;
+            const isTimeout = error?.status === 504
+                || error?.errorCode === "case_lookup_timeout"
+                || String(error?.message || "").includes("timed out");
+            errorBox.textContent = isTimeout ? CASE_LOOKUP_TIMEOUT_MESSAGE : error.message;
             errorBox.hidden = false;
             state.hidden = true;
             submitButton.disabled = false;

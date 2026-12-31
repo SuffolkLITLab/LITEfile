@@ -145,6 +145,22 @@ def lookup_case(request):
         response = JsonResponse({"success": False, "error": "Invalid jurisdiction, court, or request data"}, status=400)
         return set_access_control_headers(response)
 
+    except requests.exceptions.Timeout:
+        logger.warning("Suffolk case lookup timed out for court %s", court)
+        response = JsonResponse(
+            {
+                "success": False,
+                "error_code": "case_lookup_timeout",
+                "error": (
+                    "The court took too long to respond. This does not mean your case "
+                    "was not found. Your court and case number are still filled in — "
+                    "please try again."
+                ),
+            },
+            status=504,
+        )
+        return set_access_control_headers(response)
+
     except RequestException as e:
         logger.error(f"Suffolk API request failed: {str(e)}")
         response = JsonResponse(

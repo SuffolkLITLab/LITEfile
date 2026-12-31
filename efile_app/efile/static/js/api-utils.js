@@ -262,14 +262,20 @@ class ApiUtils {
         }
     }
 
-    async fetchJSON(endpoint, method = 'GET', params = {}, data = null) {
+    async fetchJSON(endpoint, method = 'GET', params = {}, data = null, options = {}) {
+        const {
+            headers = {},
+            ...rest
+        } = options;
         return this.makeRequest(endpoint, {
             method,
             params,
             data,
+            ...rest,
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': this.getCSRFToken(),
+                ...headers,
             }
         });
     }
