@@ -70,7 +70,8 @@ def document_check_html(request, document):
 
 @require_http_methods(["POST"])
 def document_checks(request, jurisdiction):
-    if not request.user.is_authenticated or not get_tyler_token(request, jurisdiction):
+    token = get_tyler_token(request, jurisdiction)
+    if not request.user.is_authenticated or not token:
         return JsonResponse({"error": "Sign in again to continue."}, status=401)
     if explicit_draft_id(request) is None:
         return JsonResponse({"error": "Reload this page before checking a document."}, status=409)
@@ -103,7 +104,7 @@ def document_checks(request, jurisdiction):
             code = request.POST.get("filing_type")
             if code is not None:
                 try:
-                    options = {item["value"]: item for item in filing_choices(draft)}
+                    options = {item["value"]: item for item in filing_choices(draft, token=token)}
                     if code not in options:
                         raise ValueError("Choose a type of document offered for this case.")
                     option = options[code]

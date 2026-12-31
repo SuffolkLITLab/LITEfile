@@ -102,7 +102,7 @@ def test_court_is_asked_before_the_draft_is_locked(confirmed_case):
     events = []
     lock = FilingDraft.objects.select_for_update
 
-    def choices(_draft):
+    def choices(_draft, *, token=None):
         events.append("court")
         return [{"value": "motion", "text": "Motion"}]
 
@@ -140,3 +140,129 @@ def test_filing_codes_are_alphabetical_and_keep_court_metadata(confirmed_case, e
         choices = filing_choices(confirmed_case)
     assert [item["value"] for item in choices] == ["a", "b", "m", "z"]
     assert choices[2]["amountincontroversy"] == "Required"
+
+
+@pytest.fixture
+def masked_case(confirmed_case, client, settings):
+    settings.EFSP_URL = "https://efile-test.suffolklitlab.org"
+    settings.SUFFOLK_EFILE_API_KEY = "test-key"
+    draft = confirmed_case
+    draft.user.tyler_jurisdiction = draft.jurisdiction = "illinois"
+    draft.user.save()
+    draft.case_category_code = draft.case_type_code = "CONFIDENTIAL"
+    draft.existing_case_snapshot = loaded_case_snapshot(draft)
+    draft.save()
+    authorize(client, draft)
+    return draft
+
+
+@pytest.fixture
+def search_case():
+    return {
+        "caseDocketID": {"value": "number"},
+        "caseTrackingID": {"value": "case"},
+        "caseCategoryText": {"value": "100"},
+        "rest": [
+            {"value": {"caseCourt": {"identificationID": {"value": "court"}}}},
+            {"value": {"caseTypeText": {"value": "200"}}},
+        ],
+    }
+
+
+@pytest.mark.parametrize("required", [True, False])
+def test_masked_case_uses_same_authenticated_choices_for_display_and_save(masked_case, client, required, search_case):
+    draft = masked_case
+    doc = draft.documents.get()
+    query = {"jurisdiction": "illinois"}
+    search = MagicMock(status_code=200)
+    search.json.return_value = [{"value": search_case}]
+    response = MagicMock(status_code=200)
+    option = {"code": "specific", "name": "Appearance", "casecategory": "100", "casetypeid": "200"}
+    if required:
+        option["amountincontroversy"] = "Required"
+    response.json.return_value = [option, {**option, "efspcode": "second mapping"}]
+    selection = {
+        "id": doc.pk,
+        "filing_type": "generic",
+        "document_type": "public",
+        "requires_amount_in_controversy": not required,
+    }
+    payload = {"documents": [selection], "main_document_id": doc.pk, "case_fingerprint": case_fingerprint(draft)}
+    url = reverse("organize_documents", kwargs=query)
+    with (
+        patch("efile.services.case_filing_types.requests.get", side_effect=[search, response] * 3) as get,
+        patch("efile.views.organize_documents.validate_services", return_value=[]),
+    ):
+        choices = client.get(reverse("case_filing_types", kwargs=query), {"case_tracking_id": "other"})
+        assert "no-store" in choices["Cache-Control"]
+        assert [option["value"] for option in choices.json()["data"]] == ["specific"]
+        assert set(choices.json()["data"][0]) <= {"code", "name", "text", "value", "amountincontroversy"}
+        assert choices.json()["data"][0].get("amountincontroversy") == option.get("amountincontroversy")
+        assert client.post(url, payload, content_type="application/json").status_code == 400
+        doc.refresh_from_db()
+        assert not doc.filing_type_code
+        selection["filing_type"] = "specific"
+        assert client.post(url, payload, content_type="application/json").status_code == 200
+
+    doc.refresh_from_db()
+    assert (doc.filing_type_code, doc.filing_type_name) == ("specific", "Appearance")
+    assert doc.filing_requires_amount_in_controversy is required
+    draft.refresh_from_db()
+    assert draft.case_category_code == draft.case_type_code == "CONFIDENTIAL"
+    assert get.call_count == 6
+    for call in get.call_args_list[::2]:
+        assert call.args[0].endswith("/jurisdictions/illinois/cases/courts/court/cases")
+        assert call.kwargs["params"] == {"docket_number": "number"}
+        assert call.kwargs["headers"]["tyler-token-illinois"] == "token"
+        assert call.kwargs["headers"]["X-API-Key"] == "test-key"
+        assert call.kwargs["allow_redirects"] is False
+    for call in get.call_args_list[1::2]:
+        assert call.args[0].endswith("/jurisdictions/illinois/codes/courts/court/filing_types/")
+        assert call.kwargs["params"] == {"initial": "false", "category_id": "100", "type_id": "200"}
+        assert "headers" not in call.kwargs
+
+
+@pytest.mark.parametrize("status", [302, 401, 404, 503])
+def test_failed_case_lookup_never_retries_with_generic_codes(masked_case, client, status):
+    with patch("efile.services.case_filing_types.requests.get", return_value=MagicMock(status_code=status)) as get:
+        response = client.get(reverse("case_filing_types", kwargs={"jurisdiction": "illinois"}))
+    assert response.status_code == 409
+    assert "no-store" in response["Cache-Control"]
+    get.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "problem", ["empty", "ambiguous", "tracking", "docket", "court", "category", "type", "conflict"]
+)
+def test_unverified_classification_stops_before_code_lookup(masked_case, search_case, problem):
+    records = [search_case]
+    if problem == "empty":
+        records = []
+    elif problem == "ambiguous":
+        records.append({**search_case, "caseTrackingID": "other"})
+    elif problem == "tracking":
+        search_case["caseTrackingID"] = "other"
+    elif problem == "docket":
+        search_case["caseDocketID"] = "other"
+    elif problem == "court":
+        search_case["rest"][0]["value"]["caseCourt"]["identificationID"] = "other"
+    elif problem == "category":
+        search_case["caseCategoryText"] = "CONFIDENTIAL"
+    elif problem == "type":
+        search_case["rest"][1]["value"]["caseTypeText"] = "SEALED"
+    elif problem == "conflict":
+        masked_case.case_category_code = "101"
+        masked_case.existing_case_snapshot = loaded_case_snapshot(masked_case)
+
+    with patch("efile.services.case_filing_types.requests.get") as get:
+        get.return_value.status_code = 200
+        get.return_value.json.return_value = records
+        with pytest.raises(ValueError, match="could not check"):
+            permitted_filing_types(masked_case, token="token")
+    get.assert_called_once()
+
+
+def test_masked_case_needs_credentials(masked_case):
+    with patch("efile.services.case_filing_types.requests.get") as get, pytest.raises(ValueError):
+        permitted_filing_types(masked_case)
+    get.assert_not_called()

@@ -188,7 +188,8 @@ def extraction_review(request, jurisdiction):
 
 
 def _extraction_review(request, jurisdiction):
-    if not request.user.is_authenticated or not get_tyler_token(request, jurisdiction):
+    token = get_tyler_token(request, jurisdiction)
+    if not request.user.is_authenticated or not token:
         return redirect("efile_login", jurisdiction=jurisdiction)
 
     draft = ensure_current_draft(
@@ -289,7 +290,11 @@ def _extraction_review(request, jurisdiction):
                             if item["id"] == lead.pk:
                                 item["filing_type"] = request.POST.get("filing_type_code", "")
                     validated_types = validate_document_types(
-                        candidate, selections, list(FilingDocument.objects.filter(draft=draft)), allow_blank=True
+                        candidate,
+                        selections,
+                        list(FilingDocument.objects.filter(draft=draft)),
+                        allow_blank=True,
+                        token=token,
                     )
             except (ValueError, TypeError) as exc:
                 document_choices_error = str(exc)

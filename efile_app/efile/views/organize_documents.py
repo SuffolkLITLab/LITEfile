@@ -85,7 +85,7 @@ def _check_case_unchanged(draft, confirmed_case_fingerprint):
         raise ValueError("Your court case changed. Reload this page before continuing.")
 
 
-def _save_document_details(draft, document_details, main_document_id, *, confirmed_case_fingerprint=None):
+def _save_document_details(draft, document_details, main_document_id, *, confirmed_case_fingerprint=None, token=None):
     # The court is asked for this case's filing types before the draft is
     # locked, so a slow response never holds the lock. The same check runs
     # again under the lock, so the list still belongs to the case being saved.
@@ -96,7 +96,7 @@ def _save_document_details(draft, document_details, main_document_id, *, confirm
         _check_case_unchanged(draft, confirmed_case_fingerprint)
     if draft.existing_case == ExistingCase.EXISTING:
         _check_case_unchanged(draft, confirmed_case_fingerprint)
-        permitted = {option["value"]: option for option in permitted_filing_types(draft)}
+        permitted = {option["value"]: option for option in permitted_filing_types(draft, token=token)}
     if draft.existing_case != ExistingCase.EXISTING:
         document_details = validate_document_types(draft, document_details, list(draft.documents.all()))
         confirmed_case_fingerprint = case_fingerprint(draft)
@@ -172,7 +172,12 @@ def _save_locked_document_details(
                 raise ValueError(
                     "This type of document is not available for your confirmed case. Choose another type of document."
                 )
-            item = {**item, "filing_type_name": permitted[filing_type]["text"]}
+            choice = permitted[filing_type]
+            item = {
+                **item,
+                "filing_type_name": choice["text"],
+                "requires_amount_in_controversy": str(choice.get("amountincontroversy", "")).lower() == "required",
+            }
         if not document_type:
             if document_types_by_filing_type[filing_type]:
                 raise ValueError(f"Choose a confidentiality setting for {document.name}.")
@@ -211,7 +216,8 @@ def _save_locked_document_details(
 
 @require_http_methods(["GET", "POST"])
 def organize_documents(request, jurisdiction):
-    if not request.user.is_authenticated or not get_tyler_token(request, jurisdiction):
+    token = get_tyler_token(request, jurisdiction)
+    if not request.user.is_authenticated or not token:
         return redirect("efile_login", jurisdiction=jurisdiction)
 
     draft = ensure_current_draft(
@@ -258,7 +264,7 @@ def organize_documents(request, jurisdiction):
                     raise ValueError("Choose the document we should read for case suggestions.")
                 main_document_id = lead_doc.id
             _save_document_details(
-                draft, details, main_document_id, confirmed_case_fingerprint=data.get("case_fingerprint")
+                draft, details, main_document_id, confirmed_case_fingerprint=data.get("case_fingerprint"), token=token
             )
         except (json.JSONDecodeError, ValueError) as error:
             return JsonResponse({"success": False, "error": str(error)}, status=400)

@@ -45,7 +45,10 @@ def draft(client, django_user_model, monkeypatch):
     )
     monkeypatch.setattr(
         "efile.services.document_choices.filing_choices",
-        lambda draft: [{"value": "complaint", "text": "Complaint"}, {"value": "exhibit", "text": "Exhibit"}],
+        lambda draft, *, token=None: [
+            {"value": "complaint", "text": "Complaint"},
+            {"value": "exhibit", "text": "Exhibit"},
+        ],
     )
     monkeypatch.setattr(
         "efile.services.document_choices.service_choices",

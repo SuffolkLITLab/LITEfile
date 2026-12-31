@@ -23,7 +23,7 @@ def authorize(client, draft):
 def document_draft(client, django_user_model, monkeypatch):
     monkeypatch.setattr(
         "efile.services.document_choices.filing_choices",
-        lambda draft: [
+        lambda draft, *, token=None: [
             {"value": "petition", "text": "Petition", "amountincontroversy": "required"},
             {"value": "exhibit", "text": "Exhibit"},
         ],
