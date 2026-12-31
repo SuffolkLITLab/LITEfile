@@ -43,7 +43,7 @@ def party_payload(party, notice_email=""):
     return value
 
 
-def service_query_payload(draft, lookups):
+def service_query_payload(draft, lookups, *, token=None):
     parties = list(FilingParty.objects.filter(draft=draft).order_by("sort_order", "pk"))
     filer = next((party for party in parties if party.role == "filer"), None)
     filing = [party for party in parties if party.is_filing_party and party.party_type]
@@ -91,6 +91,6 @@ def service_query_payload(draft, lookups):
             "tyler_prod_lower_court_code": fields.get("lower_court_prod_code", ""),
         }
     bind_filing_documents(payload, draft)
-    reconcile_case_parties(payload, draft, draft.jurisdiction, draft.court_code)
+    reconcile_case_parties(payload, draft, draft.jurisdiction, draft.court_code, token=token)
     add_cook_srl_reference(payload, draft, lookups=lookups)
     return normalize_efile_payload(payload, draft.jurisdiction, draft.court_code, lookups=lookups)

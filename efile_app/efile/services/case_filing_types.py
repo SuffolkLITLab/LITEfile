@@ -8,7 +8,7 @@ import requests
 from django.conf import settings
 
 from efile.services.docket_lookup import DocketLoginRequired, lookup_docket_records
-from efile.services.existing_cases import MASKED_CODES, field, import_ready, masked_classification, text, unwrap
+from efile.services.existing_cases import field, import_ready, needs_case_lookup, numeric_case_code, text, unwrap
 from efile.utils.efsp_security import validated_code, validated_jurisdiction
 from efile.utils.proxy_connection import get_headers
 
@@ -51,9 +51,9 @@ def _record_codes(record, draft):
     categories = {text(part["caseCategoryText"]) for part in parts if "caseCategoryText" in part}
     if courts != {draft.court_code} or len(types) != 1 or len(categories) != 1:
         raise ValueError
-    codes = validated_code(categories.pop()), validated_code(types.pop())
+    codes = categories.pop(), types.pop()
     for code, confirmed in zip(codes, (draft.case_category_code, draft.case_type_code), strict=True):
-        if code.upper() in MASKED_CODES or (confirmed.strip().upper() not in MASKED_CODES and confirmed != code):
+        if not numeric_case_code(code) or (numeric_case_code(confirmed) and confirmed != code):
             raise ValueError
     return codes
 
@@ -81,7 +81,7 @@ def _search_case_codes(draft, token):
 
 def verified_case_codes(draft, token):
     """Resolve the court's classification for this request only."""
-    if not import_ready(draft):
+    if draft.existing_case != "existing" or not import_ready(draft):
         raise ValueError("Find and confirm your court case before choosing a type of document (filing code).")
     snapshot = draft.existing_case_snapshot
     if snapshot.get("jurisdiction", draft.jurisdiction) != draft.jurisdiction or any(
@@ -89,9 +89,7 @@ def verified_case_codes(draft, token):
     ):
         raise ValueError("Your case details changed. Confirm the court case again.")
     category, case_type = draft.case_category_code, draft.case_type_code
-    if not category or not case_type:
-        raise ValueError("The court did not return the case classification. Load the case again.")
-    if not masked_classification(draft):
+    if not needs_case_lookup(draft):
         return category, case_type
     try:
         return _search_case_codes(draft, token)
@@ -117,7 +115,7 @@ def _case_options(draft, category, case_type):
             raise ValueError
     except (requests.RequestException, ValueError) as exc:
         raise ValueError("We could not check this case's filing codes. Try again.") from exc
-    if not masked_classification(draft):
+    if not needs_case_lookup(draft):
         return options
 
     # A filer selects a code, even if multiple mappings or labels refer to it.
@@ -133,14 +131,17 @@ def _case_options(draft, category, case_type):
 
 def draft_filing_options(draft, *, token, public_lookup):
     """Keep fee metadata on the server. Never query the public list with a masked ID."""
-    if masked_classification(draft):
-        return _case_options(draft, *verified_case_codes(draft, token))
+    category, case_type = draft.case_category_code, draft.case_type_code
+    if draft.existing_case == "existing":
+        category, case_type = verified_case_codes(draft, token)
+        if needs_case_lookup(draft):
+            return _case_options(draft, category, case_type)
     return public_lookup(
         draft.jurisdiction,
         f"{draft.court_code}/filing_types/",
         initial="false" if draft.existing_case == "existing" else "true",
-        category_id=draft.case_category_code,
-        type_id=draft.case_type_code,
+        category_id=category,
+        type_id=case_type,
     )
 
 
@@ -153,7 +154,7 @@ def _public_choice(item):
 
 def permitted_filing_types(draft, *, token=None):
     options = _case_options(draft, *verified_case_codes(draft, token))
-    if masked_classification(draft):
+    if needs_case_lookup(draft):
         # A code row can include the underlying case type and category.
         options = [_public_choice(item) for item in options]
     return [
@@ -164,7 +165,7 @@ def permitted_filing_types(draft, *, token=None):
 
 def check_saved_filing_types(draft, token):
     """Recheck older drafts and share the verified codes with correction checks."""
-    if not masked_classification(draft):
+    if not needs_case_lookup(draft):
         return draft.case_category_code, draft.case_type_code
     codes = verified_case_codes(draft, token)
     choices = {str(item["code"]): item for item in _case_options(draft, *codes)}

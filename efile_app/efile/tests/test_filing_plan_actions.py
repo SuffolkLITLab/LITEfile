@@ -671,21 +671,19 @@ def test_a_plan_without_a_case_stays_unlinked(client, signed_in):
 
 
 @pytest.mark.django_db
-def test_a_filing_started_from_a_linked_plan_goes_into_that_case(client, signed_in, monkeypatch):
+def test_a_filing_started_from_a_linked_plan_goes_into_that_case(client, signed_in):
     plan = configured_plan(signed_in)
     plan.case_tracking_id = "tracking-123"
     plan.docket_number = "2025MR000123"
     plan.case_title = "In re Ada Lovelace"
     plan.save()
-    monkeypatch.setattr(
-        "efile.services.filing_plans.resolve_plan_case_codes",
-        lambda plan: dict.fromkeys(("case_category_code", "case_type_code", "lead_filing_type_code"), ""),
-    )
-
-    client.post(reverse("start_filing_from_plan", kwargs={"jurisdiction": "illinois", "plan_id": plan.pk}))
+    with patch("efile.services.filing_plans._codes") as codes:
+        client.post(reverse("start_filing_from_plan", kwargs={"jurisdiction": "illinois", "plan_id": plan.pk}))
+    codes.assert_not_called()
 
     started = FilingDraft.objects.filter(plan=plan).exclude(pk=signed_in.pk).get()
     assert started.existing_case == ExistingCase.EXISTING
+    assert started.case_category_code == started.case_type_code == ""
     assert started.previous_case_id == "tracking-123"
     assert started.docket_number == "2025MR000123"
 

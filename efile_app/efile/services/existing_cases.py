@@ -23,12 +23,15 @@ from efile.utils.efsp_security import validated_code, validated_jurisdiction
 from efile.utils.proxy_connection import get_headers
 from efile.workflow import ExistingCase
 
-MASKED_CODES = {"CONFIDENTIAL", "SEALED", "**SECURED**"}
+
+def numeric_case_code(value):
+    """Tyler IDs are digit strings. A label or redaction is never an ID."""
+    return isinstance(value, str) and value.isascii() and value.isdecimal()
 
 
-def masked_classification(draft):
-    return getattr(draft, "existing_case", None) == ExistingCase.EXISTING and any(
-        text(getattr(draft, key, "")).upper() in MASKED_CODES for key in ("case_category_code", "case_type_code")
+def needs_case_lookup(draft):
+    return draft.existing_case == ExistingCase.EXISTING and not (
+        numeric_case_code(draft.case_category_code) and numeric_case_code(draft.case_type_code)
     )
 
 
@@ -470,7 +473,7 @@ def load_case(draft, token):
         raise
 
 
-def reconcile_case_parties(payload, draft, jurisdiction, court):
+def reconcile_case_parties(payload, draft, jurisdiction, court, *, token=None):
     # efsp_payload imports this module; import its error lazily.
     from efile.services.efsp_payload import PayloadValidationError
 
@@ -488,8 +491,12 @@ def reconcile_case_parties(payload, draft, jurisdiction, court):
         False,
     ):
         raise PayloadValidationError("The filing does not match the confirmed court case.")
-    payload["efile_case_category"] = draft.case_category_code
-    payload["efile_case_type"] = draft.case_type_code
+    from efile.services.case_filing_types import verified_case_codes
+
+    try:
+        payload["efile_case_category"], payload["efile_case_type"] = verified_case_codes(draft, token)
+    except ValueError as exc:
+        raise PayloadValidationError(str(exc)) from exc
     payload.pop("efile_case_subtype", None)
     payload["docket_number"] = draft.docket_number
     expected = {

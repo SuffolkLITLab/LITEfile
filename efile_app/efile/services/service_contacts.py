@@ -188,7 +188,7 @@ def electronic_service_types(draft, *, lookups=None, token=None, payload=None):
 
         from efile.services.service_query import service_query_payload
 
-        query = deepcopy(payload) if payload is not None else service_query_payload(draft, lookups)
+        query = deepcopy(payload) if payload is not None else service_query_payload(draft, lookups, token=token)
         query.pop("service_contacts", None)
         for bundle in query.get("al_court_bundle", []):
             bundle["filing_action"] = "efile"

@@ -60,13 +60,19 @@ def make_draft(state="illinois", phase="existing", name="Unfamiliar filing", cas
         jurisdiction=state,
         selected_payment_account_type="BankAccount",
         court_code="court",
-        case_type_code="case",
-        case_category_code="category",
+        case_type_code="100" if phase == "existing" else "case",
+        case_category_code="101" if phase == "existing" else "category",
         existing_case=phase,
         case_type_name=case_name,
         amount_in_controversy="",
         documents=SimpleNamespace(all=lambda: [document]),
     )
+    if phase == "existing":
+        from efile.tests.helpers import loaded_case_snapshot
+
+        draft.previous_case_id = "case"
+        draft.docket_number = draft.case_title = ""
+        draft.existing_case_snapshot = loaded_case_snapshot(draft)
     return draft, document
 
 

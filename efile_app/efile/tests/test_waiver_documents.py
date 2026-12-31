@@ -417,6 +417,11 @@ def test_review_sends_an_unchecked_copy_to_preview_and_back(client, payment_draf
 @pytest.mark.parametrize("existing_case,initial", [("new", "true"), ("existing", "false")])
 def test_illinois_waiver_hierarchy(payment_draft, names, expected, existing_case, initial):
     payment_draft.existing_case = existing_case
+    from efile.tests.helpers import loaded_case_snapshot
+
+    payment_draft.case_category_code = "100"
+    payment_draft.case_type_code = "200"
+    payment_draft.existing_case_snapshot = loaded_case_snapshot(payment_draft)
     catalog = [{"code": str(index), "name": name} for index, name in enumerate(names)]
     with patch("efile.services.waiver_documents._codes", return_value=catalog) as lookup:
         assert [item["name"] for item in waiver_filing_types(payment_draft)] == expected

@@ -199,6 +199,8 @@ def test_final_review_hides_case_title_and_number_for_a_new_case(client, submiss
 @pytest.mark.django_db
 def test_final_review_shows_a_found_case_as_the_courts_read_only_record(client, submission_draft):
     submission_draft.existing_case = "existing"
+    submission_draft.case_category_code = "001"
+    submission_draft.case_type_code = "002"
     submission_draft.previous_case_id = "tracking-1"
     submission_draft.case_title = "Jordan Taylor v. Acme"
     submission_draft.docket_number = "2026-CV-123"

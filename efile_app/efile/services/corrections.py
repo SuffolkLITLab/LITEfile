@@ -13,7 +13,7 @@ from django.urls import reverse
 from efile.models import FilingDraft
 from efile.services.case_filing_types import check_saved_filing_types
 from efile.services.draft_urls import draft_url
-from efile.services.existing_cases import masked_classification
+from efile.services.existing_cases import needs_case_lookup
 from efile.services.filings import describe_filing_detail, fetch_filing_detail
 from efile.workflow import RETURN_TO_REVIEW, with_return_to
 
@@ -239,7 +239,7 @@ def metadata_issues(draft, *, token=None, empty_choices: set[str] | None = None)
     if not case_type:
         return issues
     for doc in draft.documents.all():
-        if not masked_classification(draft):
+        if not needs_case_lookup(draft):
             check(
                 f"{court}/filing_types/",
                 doc.filing_type_code,

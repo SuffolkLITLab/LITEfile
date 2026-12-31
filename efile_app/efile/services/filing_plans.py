@@ -709,7 +709,9 @@ def resolve_plan_case_codes(plan: FilingPlan) -> dict[str, str]:
     """
 
     codes = {"case_category_code": "", "case_type_code": "", "lead_filing_type_code": ""}
-    if not plan.court_code:
+    # Linked plans go through case confirmation. Looking up the plan's names
+    # in the initial-filing catalog can select a different case type.
+    if not plan.court_code or plan.is_linked_to_a_case:
         return codes
 
     categories = _codes(

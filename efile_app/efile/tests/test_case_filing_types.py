@@ -22,8 +22,8 @@ def confirmed_case(client, django_user_model):
         court_code="court",
         previous_case_id="case",
         docket_number="number",
-        case_category_code="civil",
-        case_type_code="contract",
+        case_category_code="001",
+        case_type_code="002",
     )
     draft.existing_case_snapshot = loaded_case_snapshot(draft)
     draft.save()
@@ -37,7 +37,7 @@ def test_only_subsequent_types_for_the_confirmed_case_are_requested(confirmed_ca
     response.json.return_value = [{"code": "motion", "name": "Motion"}]
     with patch("efile.services.case_filing_types.requests.get", return_value=response) as get:
         assert permitted_filing_types(confirmed_case)[0]["value"] == "motion"
-    assert get.call_args.kwargs["params"] == {"initial": "false", "category_id": "civil", "type_id": "contract"}
+    assert get.call_args.kwargs["params"] == {"initial": "false", "category_id": "001", "type_id": "002"}
 
 
 @pytest.mark.parametrize("state", ["unconfirmed", "changed_classification"])
@@ -232,7 +232,7 @@ def test_failed_case_lookup_never_retries_with_generic_codes(masked_case, client
 
 
 @pytest.mark.parametrize(
-    "problem", ["empty", "ambiguous", "tracking", "docket", "court", "category", "type", "conflict"]
+    "problem", ["empty", "ambiguous", "tracking", "docket", "court", "category", "type", "conflict", "name", "unicode"]
 )
 def test_unverified_classification_stops_before_code_lookup(masked_case, search_case, problem):
     records = [search_case]
@@ -250,6 +250,10 @@ def test_unverified_classification_stops_before_code_lookup(masked_case, search_
         search_case["caseCategoryText"] = "CONFIDENTIAL"
     elif problem == "type":
         search_case["rest"][1]["value"]["caseTypeText"] = "SEALED"
+    elif problem == "name":
+        search_case["caseCategoryText"] = "Civil"
+    elif problem == "unicode":
+        search_case["caseCategoryText"] = "１２３"
     elif problem == "conflict":
         masked_case.case_category_code = "101"
         masked_case.existing_case_snapshot = loaded_case_snapshot(masked_case)
@@ -275,19 +279,19 @@ def court_response(rows):
 
 
 @pytest.mark.parametrize("state", ["massachusetts", "vermont", "future"])
-def test_masked_case_uses_configured_jurisdiction_and_accepts_literal_codes(masked_case, state):
+def test_masked_case_uses_configured_jurisdiction_and_preserves_leading_zeros(masked_case, state):
     draft = masked_case
     draft.jurisdiction = state
     draft.court_code = "county:division"
-    draft.case_category_code = "CIV"
+    draft.case_category_code = "001"
     draft.case_type_code = "**SECURED**"
     draft.existing_case_snapshot = loaded_case_snapshot(draft)
     record = {
         "caseDocketID": "Num-ber",
         "caseTrackingID": draft.previous_case_id,
         "caseCourt": {"identificationID": draft.court_code},
-        "caseCategoryText": "CIV",
-        "caseTypeText": "SC-1",
+        "caseCategoryText": "001",
+        "caseTypeText": "00021",
     }
     with (
         patch("efile.utils.efsp_security.config_loader.get_available_jurisdictions", return_value=[state]),
@@ -298,7 +302,7 @@ def test_masked_case_uses_configured_jurisdiction_and_accepts_literal_codes(mask
     assert f"/jurisdictions/{state}/cases/courts/county%3Adivision/" in search.args[0]
     assert search.kwargs["headers"][f"tyler-token-{state}"] == "private"
     assert f"/jurisdictions/{state}/codes/courts/county%3Adivision/" in choices.args[0]
-    assert choices.kwargs["params"] == {"initial": "false", "category_id": "CIV", "type_id": "SC-1"}
+    assert choices.kwargs["params"] == {"initial": "false", "category_id": "001", "type_id": "00021"}
     assert "headers" not in choices.kwargs
 
 
@@ -452,4 +456,40 @@ def test_expired_login_asks_the_filer_to_sign_in_before_saving(client, masked_ca
         response = client.post(checks(masked_case), confirm(doc, filing_type="generic"))
     assert response.status_code == 401
     assert "Sign in again" in response.json()["error"]
+    get.assert_called_once()
+
+
+def test_display_labels_never_become_lookup_ids_or_replace_confirmed_case_codes(client, masked_case, search_case):
+    draft = masked_case
+    draft.case_category_code = "Civil"
+    draft.case_type_code = "Small Claims"
+    draft.existing_case_snapshot = loaded_case_snapshot(draft)
+    draft.save()
+    search_case["caseCategoryText"] = "0007"
+    search_case["rest"][1]["value"]["caseTypeText"] = "07233"
+    with patch(
+        "requests.get",
+        side_effect=[court_response([search_case]), court_response([{"code": "7631", "name": "Motion"}])],
+    ) as get:
+        result = client.get(
+            reverse("case_filing_types", args=[draft.jurisdiction]), {"category_id": "99", "type_id": "98"}
+        )
+    assert result.status_code == 200
+    assert get.call_args.kwargs["params"] == {"initial": "false", "category_id": "0007", "type_id": "07233"}
+    assert "07233" not in result.content.decode()
+
+
+def test_initial_lookup_does_not_use_labels_in_code_urls(client, masked_case, search_case):
+    search_case["caseCategoryText"] = "Civil"
+    search_case["rest"][1]["value"]["caseTypeText"] = "Family"
+    with patch("requests.get", return_value=court_response([{"value": search_case}])) as get:
+        result = client.get(
+            "/api/suffolk/lookup-case/",
+            {"jurisdiction": masked_case.jurisdiction, "court": "court", "caseNumber": "number"},
+        )
+    assert result.json()["caseInfo"]["caseTrackingID"] == "case"
+    assert "caseCategoryCode" not in result.json()["caseInfo"]
+    assert "caseTypeCode" not in result.json()["caseInfo"]
+    assert "fullResponse" not in result.json()
+    assert "no-store" in result["Cache-Control"]
     get.assert_called_once()

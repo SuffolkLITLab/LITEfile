@@ -15,7 +15,7 @@ from django.utils import timezone
 from efile.models import FilingDocument, FilingDraft, FilingMetadataEvent, FilingParty, InterviewHandoff
 from efile.party_sides import side_for_party_type_name
 from efile.services.document_checklists import normalize_name
-from efile.services.existing_cases import import_ready, masked_classification
+from efile.services.existing_cases import import_ready, needs_case_lookup
 from efile.services.filing_plans import _codes
 from efile.utils.config_loader import config_loader
 from efile.workflow import ExistingCase, WorkflowStepKey
@@ -422,25 +422,33 @@ def resolve_metadata(draft):
     if not draft.court_code:
         return
     payload_hints = effective_hints(payload, court_name=draft.court_name)
-    timing = "Subsequent" if draft.existing_case == ExistingCase.EXISTING else "Initial"
-    choose(
-        draft,
-        "case_category_code",
-        _codes(draft.jurisdiction, f"{draft.court_code}/categories", timing=timing, fileable_only=True),
-        intent.get("case_category_name_aliases", []) + payload_hints.get("case_category_name_hints", []),
-    )
-    if not draft.case_category_code:
-        return
-    choose(
-        draft,
-        "case_type_code",
-        _codes(
-            draft.jurisdiction, f"{draft.court_code}/case_types/", category_id=draft.case_category_code, timing=timing
-        ),
-        intent.get("case_type_name_aliases", []) + payload_hints.get("case_type_name_hints", []),
-    )
-    if not draft.case_type_code or masked_classification(draft):
-        return
+    if draft.existing_case == ExistingCase.EXISTING:
+        # The handoff has hints, not authority to classify a court case.
+        # Leave unresolved choices for the signed-in document picker.
+        if not import_ready(draft) or needs_case_lookup(draft):
+            return
+    else:
+        choose(
+            draft,
+            "case_category_code",
+            _codes(draft.jurisdiction, f"{draft.court_code}/categories", timing="Initial", fileable_only=True),
+            intent.get("case_category_name_aliases", []) + payload_hints.get("case_category_name_hints", []),
+        )
+        if not draft.case_category_code:
+            return
+        choose(
+            draft,
+            "case_type_code",
+            _codes(
+                draft.jurisdiction,
+                f"{draft.court_code}/case_types/",
+                category_id=draft.case_category_code,
+                timing="Initial",
+            ),
+            intent.get("case_type_name_aliases", []) + payload_hints.get("case_type_name_hints", []),
+        )
+        if not draft.case_type_code:
+            return
     options = _codes(
         draft.jurisdiction,
         f"{draft.court_code}/filing_types/",

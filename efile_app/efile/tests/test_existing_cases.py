@@ -843,3 +843,28 @@ def test_identified_party_with_incomplete_name_can_confirm_and_prepare_fees(impo
     prepared = prepare_efile_payload(payload, imported.jurisdiction, imported.court_code, draft=imported)
     assert prepared["users"] == prepared["other_parties"] == []
     assert prepared["al_court_bundle"][0]["filing_parties"] == [party.external_party_id]
+
+
+@pytest.mark.django_db
+def test_outgoing_case_uses_verified_numeric_ids_without_changing_the_draft(imported, monkeypatch):
+    from unittest.mock import Mock
+
+    snapshot = {**imported.existing_case_snapshot, "case_category_code": "Civil", "case_type_code": "CONFIDENTIAL"}
+    apply_case(imported, snapshot)
+    payload = payload_for(imported)
+    payload.update(efile_case_category="99", efile_case_type="88")
+    response = Mock(status_code=200)
+    response.json.return_value = [
+        {
+            "caseTrackingID": imported.previous_case_id,
+            "caseDocketID": imported.docket_number,
+            "caseCourt": {"identificationID": imported.court_code},
+            "caseCategoryText": "06198",
+            "caseTypeText": "310346",
+        }
+    ]
+    monkeypatch.setattr("requests.get", Mock(return_value=response))
+    reconcile_case_parties(payload, imported, imported.jurisdiction, imported.court_code, token="token")
+    assert (payload["efile_case_category"], payload["efile_case_type"]) == ("06198", "310346")
+    imported.refresh_from_db()
+    assert imported.existing_case_snapshot == snapshot

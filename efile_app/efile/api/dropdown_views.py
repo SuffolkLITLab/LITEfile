@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods
 
 from efile.services.court_selection import heading_court_codes, is_non_filing_court
 from efile.services.efsp_payload import parse_optional_services
+from efile.services.existing_cases import numeric_case_code
 from efile.utils.jurisdiction_stuff import get_jurisdiction_from_request
 
 from ..utils.zip_to_county_il import get_county_by_zip
@@ -209,7 +210,9 @@ class DropdownAPIViews(APIResponseMixin):
             # - "yes" means existing case, so initial=False (not an initial filing)
             # - "no" means new case, so initial=True (is an initial filing)
             # - Default to True if not specified
-            if existing_case == "yes":
+            if existing_case in ("yes", "existing"):
+                if not numeric_case_code(case_category_id) or not numeric_case_code(case_type_id):
+                    return DropdownAPIViews.error_response("Confirm the court case before choosing a filing code.")
                 initial = "false"
             else:
                 initial = "true"

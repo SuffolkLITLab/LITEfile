@@ -27,69 +27,6 @@ llm_hints = EXTRACTION_HINTS
 llm_fields = EXTRACTION_FIELDS
 
 
-def determine_party_type_for_existing_case(case_data):
-    """
-    Determine the appropriate party type when responding to an existing case.
-    This fetches actual party type codes from the API.
-    """
-    court_code = case_data.get("court")
-    case_type_code = case_data.get("case_type")
-    case_type = case_data.get("case_type", "").lower()
-    filing_type = case_data.get("filing_type", "").lower()
-    jurisdiction = case_data.get("jurisdiction")
-
-    logger.debug("Determining party type for existing case:")
-    logger.debug(f"  Court: {court_code}")
-    logger.debug(f"  Case type code: {case_type_code}")
-    logger.debug(f"  Case type: {case_type}")
-    logger.debug(f"  Filing type: {filing_type}")
-
-    if not court_code or not case_type_code:
-        logger.warning("Missing court or case_type for party type determination")
-        return "DEF"  # Default fallback code
-
-    # Determine target party type name based on case and filing type
-    target_party_name = None
-
-    if "criminal" in case_type:
-        target_party_name = "defendant"
-    elif "civil" in case_type or "family" in case_type:
-        if "answer" in filing_type or "response" in filing_type:
-            target_party_name = "respondent"
-        else:
-            target_party_name = "defendant"
-    elif "probate" in case_type:
-        target_party_name = "interested party"
-    else:
-        target_party_name = "defendant"
-
-    logger.debug(f"Determined target party name: {target_party_name}")
-
-    # Get the actual party type code from API
-    party_code = get_party_type_code_from_api(
-        court_code, case_type_code, jurisdiction, target_party_name=target_party_name
-    )
-
-    logger.debug(f"API returned party code: {party_code}")
-
-    # Fallback codes if API call fails
-    if not party_code:
-        logger.warning("Using fallback codes since API call failed")
-        if target_party_name == "defendant":
-            fallback = "DEF"
-        elif target_party_name == "respondent":
-            fallback = "RES"
-        elif target_party_name == "interested party":
-            fallback = "INT"
-        else:
-            fallback = "DEF"
-        logger.info(f"Using fallback party type code: {fallback}")
-        return fallback
-
-    logger.info(f"Selected party type code: {party_code}")
-    return party_code
-
-
 @require_http_methods(["GET"])
 def get_upload_data_from_session(request):
     """Return the current draft's documents as the upload_data blob."""
@@ -349,12 +286,6 @@ def api_save_case_data(request):
             request.session["existing_case"] = existing_case
             updates["existing_case"] = existing_case
 
-        # Determine party type for existing cases - typically defendant/respondent when responding
-        if existing_case == "yes" and not updates.get("party_type"):
-            party_type = determine_party_type_for_existing_case(form_data)
-            updates["party_type"] = party_type
-            updates.setdefault("petitioner_party_type", party_type)
-
         update_case_data(request, updates, jurisdiction)
 
         return JsonResponse(
@@ -393,50 +324,43 @@ def fetch_and_save_party_type(request):
         if not court_code or not case_type_code:
             return JsonResponse({"success": False, "error": "Court and case_type are required"}, status=400)
 
-        # Determine target party type based on existing case status
-        if existing_case == "yes":
-            logger.debug("Determining party type for existing case")
-            party_type_code = determine_party_type_for_existing_case(
-                {
-                    "court": court_code,
-                    "case_type": case_type_code,
-                    "filing_type": data.get("filing_type", ""),
-                    "existing_case": existing_case,
-                }
+        if existing_case in ("yes", "existing"):
+            # The filer selects a party from the confirmed roster. A case
+            # name cannot tell us that this person is the defendant.
+            return JsonResponse({"success": False, "error": "Choose a party on the confirmed court case."}, status=400)
+
+        logger.debug("Determining party type for new case")
+        # For new cases, determine appropriate party type
+        case_type = case_type_code.lower()
+        logger.debug(f"Case type (lowercase): {case_type}")
+
+        if "name change" in case_type or "family" in case_type or "probate" in case_type:
+            logger.debug("Looking for petitioner party type")
+            party_type_code = get_party_type_code_from_api(
+                court_code, case_type_code, jurisdiction, target_party_name="petitioner"
+            )
+        elif "civil" in case_type:
+            logger.debug("Looking for plaintiff party type")
+            party_type_code = get_party_type_code_from_api(
+                court_code, case_type_code, jurisdiction, target_party_name="plaintiff"
             )
         else:
-            logger.debug("Determining party type for new case")
-            # For new cases, determine appropriate party type
-            case_type = case_type_code.lower()
-            logger.debug(f"Case type (lowercase): {case_type}")
+            logger.debug("Default: Looking for petitioner party type")
+            party_type_code = get_party_type_code_from_api(
+                court_code, case_type_code, jurisdiction, target_party_name="petitioner"
+            )
 
-            if "name change" in case_type or "family" in case_type or "probate" in case_type:
-                logger.debug("Looking for petitioner party type")
-                party_type_code = get_party_type_code_from_api(
-                    court_code, case_type_code, jurisdiction, target_party_name="petitioner"
-                )
-            elif "civil" in case_type:
-                logger.debug("Looking for plaintiff party type")
-                party_type_code = get_party_type_code_from_api(
-                    court_code, case_type_code, jurisdiction, target_party_name="plaintiff"
-                )
-            else:
-                logger.debug("Default: Looking for petitioner party type")
-                party_type_code = get_party_type_code_from_api(
-                    court_code, case_type_code, jurisdiction, target_party_name="petitioner"
-                )
-
-            # If API call failed, return error instead of using fallback codes
-            if not party_type_code:
-                logger.warning("API call failed, no party type could be determined from Suffolk API")
-                return JsonResponse(
-                    {
-                        "success": False,
-                        "error": f"Unable to determine party type from Suffolk API for court '{court_code}'"
-                        f" and case type '{case_type_code}'",
-                    },
-                    status=400,
-                )
+        # If API call failed, return error instead of using fallback codes
+        if not party_type_code:
+            logger.warning("API call failed, no party type could be determined from Suffolk API")
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": f"Unable to determine party type from Suffolk API for court '{court_code}'"
+                    f" and case type '{case_type_code}'",
+                },
+                status=400,
+            )
 
         logger.debug(f"Final party type code: {party_type_code}")
 
