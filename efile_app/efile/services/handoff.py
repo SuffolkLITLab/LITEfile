@@ -15,7 +15,7 @@ from django.utils import timezone
 from efile.models import FilingDocument, FilingDraft, FilingMetadataEvent, FilingParty, InterviewHandoff
 from efile.party_sides import side_for_party_type_name
 from efile.services.document_checklists import normalize_name
-from efile.services.existing_cases import import_ready
+from efile.services.existing_cases import import_ready, masked_classification
 from efile.services.filing_plans import _codes
 from efile.utils.config_loader import config_loader
 from efile.workflow import ExistingCase, WorkflowStepKey
@@ -439,7 +439,7 @@ def resolve_metadata(draft):
         ),
         intent.get("case_type_name_aliases", []) + payload_hints.get("case_type_name_hints", []),
     )
-    if not draft.case_type_code:
+    if not draft.case_type_code or masked_classification(draft):
         return
     options = _codes(
         draft.jurisdiction,

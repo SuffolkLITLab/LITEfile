@@ -23,6 +23,14 @@ from efile.utils.efsp_security import validated_code, validated_jurisdiction
 from efile.utils.proxy_connection import get_headers
 from efile.workflow import ExistingCase
 
+MASKED_CODES = {"CONFIDENTIAL", "SEALED", "**SECURED**"}
+
+
+def masked_classification(draft):
+    return getattr(draft, "existing_case", None) == ExistingCase.EXISTING and any(
+        text(getattr(draft, key, "")).upper() in MASKED_CODES for key in ("case_category_code", "case_type_code")
+    )
+
 
 class CaseImportError(ValueError):
     pass

@@ -3,6 +3,7 @@
 import re
 
 from efile.models import FilingMetadataEvent
+from efile.services.case_filing_types import draft_filing_options
 from efile.services.filing_plans import _codes
 from efile.utils.config_loader import config_loader
 
@@ -54,14 +55,8 @@ def record_waiver_upload(document):
     )
 
 
-def waiver_filing_types(draft):
-    options = _codes(
-        draft.jurisdiction,
-        f"{draft.court_code}/filing_types/",
-        initial="false" if draft.existing_case == "existing" else "true",
-        category_id=draft.case_category_code,
-        type_id=draft.case_type_code,
-    )
+def waiver_filing_types(draft, *, token=None):
+    options = draft_filing_options(draft, token=token, public_lookup=_codes)
     preferred = _configured_names(draft, "preferred_filing_type_names")
     fallbacks = _configured_names(draft, "fallback_filing_type_names")
     # The upload defaults to the first type: jurisdiction preference, other

@@ -4,8 +4,10 @@ from django.shortcuts import redirect, render
 from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingDocument, FilingDraft, FilingParty
 from efile.services.appeals import LOWER_COURT_FIELDS, appeal_answers_complete
+from efile.services.case_filing_types import check_saved_filing_types
 from efile.services.current_drafts import ensure_current_draft
 from efile.services.disclaimers import disclaimer_context
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.document_previews import unreviewed_documents
 from efile.services.drafts import draft_snapshot, read_case_data, read_upload_data
 from efile.services.extracted_parties import party_display_name
@@ -43,7 +45,8 @@ def _matches_extracted_value(current, extracted, exact=False):
 
 def case_review(request, jurisdiction):
     """Render a single read-only summary from the durable draft before submit."""
-    if not request.user.is_authenticated or not get_tyler_token(request, jurisdiction):
+    token = get_tyler_token(request, jurisdiction)
+    if not request.user.is_authenticated or not token:
         return redirect("efile_login", jurisdiction=jurisdiction)
 
     draft = ensure_current_draft(
@@ -64,6 +67,17 @@ def case_review(request, jurisdiction):
     if not draft.correction_of_id and not draft.selected_payment_account_id:
         messages.error(request, "Choose a payment method before reviewing your filing.")
         return redirect("payment", jurisdiction=jurisdiction)
+
+    if not draft.correction_of_id:
+        try:
+            check_saved_filing_types(draft, token)
+        except DocketLoginRequired:
+            return redirect("efile_login", jurisdiction=jurisdiction)
+        except ValueError as error:
+            messages.error(request, str(error))
+            return redirect(
+                with_return_to(get_step_url(WorkflowStepKey.ORGANIZE_DOCUMENTS, jurisdiction), RETURN_TO_REVIEW)
+            )
 
     question_labels = {question["name"]: question["label"] for question in get_case_questions(draft)}
     from efile.services.analytics import record_event
@@ -166,7 +180,7 @@ def case_review(request, jurisdiction):
         from efile.services.corrections import correction_readiness, submission_url
 
         context.update(
-            correction_issues=correction_readiness(draft),
+            correction_issues=correction_readiness(draft, token=token),
             original_filing_url=submission_url(draft.correction_of),
             clerk_return=draft.clerk_return,
         )

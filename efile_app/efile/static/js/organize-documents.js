@@ -186,13 +186,13 @@
 
     // A list that failed says so where the filer is looking, and retrying it
     // leaves every other answer on the page alone.
-    function showLoadFailure(section, retry) {
+    function showLoadFailure(section, retry, error) {
         section.dataset.choicesState = "failed";
         section.innerHTML = "";
         const message = document.createElement("small");
         message.className = "choices-load-error";
         message.setAttribute("role", "alert");
-        message.textContent = text.choices_load_error;
+        message.textContent = error?.status === 401 ? error.message : text.choices_load_error;
         const button = document.createElement("button");
         button.type = "button";
         button.className = "btn btn-link choices-retry";
@@ -228,9 +228,9 @@
         let choices;
         try {
             choices = await fetchChoices();
-        } catch {
+        } catch (error) {
             if (isCurrent()) {
-                showLoadFailure(section, retry || (() => loadSection(section, fetchChoices, render)));
+                showLoadFailure(section, retry || (() => loadSection(section, fetchChoices, render)), error);
             }
             return;
         }
@@ -259,7 +259,9 @@
         // A proxy's error page is not JSON, and is the same failure to the filer.
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.success) {
-            throw new Error(result.error || "The court's document choices could not be loaded.");
+            const error = new Error(result.error || "The court's document choices could not be loaded.");
+            error.status = response.status;
+            throw error;
         }
         if (result.suggestion) filingSuggestion = result.suggestion;
         return result.data || [];

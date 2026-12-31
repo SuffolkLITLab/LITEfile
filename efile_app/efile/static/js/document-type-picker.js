@@ -13,8 +13,12 @@ window.DocumentTypePicker = {
         try {
             const response = await fetch(url);
             const result = await response.json();
-            if (!response.ok || !result.success) throw new Error();
             if (generation !== root.generation) return;
+            if (response.status === 401) {
+                status.textContent = gettext("Sign in again to continue.");
+                return;
+            }
+            if (!response.ok || !result.success) throw new Error();
             select.replaceChildren(new Option(gettext("Choose a type of document"), ""));
             (result.data || []).forEach(item => select.add(new Option(item.text || item.name, item.value || item.code)));
             select.value = saved;

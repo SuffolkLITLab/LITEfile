@@ -12,9 +12,11 @@ from django.views.decorators.http import require_http_methods
 
 from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingDraft
+from efile.services.case_filing_types import check_saved_filing_types
 from efile.services.court_payments import payment_error, validate_filing_payment
 from efile.services.current_drafts import clear_current_draft, get_current_draft, resolve_explicit_draft
 from efile.services.disclaimers import validate_acceptance
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.document_previews import require_document_previews
 from efile.services.draft_urls import draft_url
 from efile.services.drafts import SUBMISSION_OUTCOME_STATUSES
@@ -199,8 +201,14 @@ def _submit_draft(request, draft):
             {"success": False, "error_code": SubmissionErrorCode.FILING_UNAVAILABLE, "error": message}, status=403
         )
 
+    checked_fingerprint = fee_fingerprint(draft)
+    token = get_tyler_token(request, draft.jurisdiction)
     try:
         require_document_previews(draft)
+        if not draft.correction_of_id:
+            check_saved_filing_types(draft, token)
+    except DocketLoginRequired as error:
+        return JsonResponse({"success": False, "error": str(error)}, status=401)
     except ValueError as error:
         return JsonResponse({"success": False, "error": str(error)}, status=412)
 
@@ -215,7 +223,7 @@ def _submit_draft(request, draft):
 
         checked_correction = readiness_fingerprint(draft)
 
-        issues = correction_readiness(draft)
+        issues = correction_readiness(draft, token=token)
         if issues:
             return JsonResponse(
                 {
@@ -267,13 +275,16 @@ def _submit_draft(request, draft):
             draft.selected_payment_account_id,
             timeout=settings.EFILE_SUBMISSION_READ_TIMEOUT_SECONDS,
         ) as reservation:
-            return _submit_with_payment(request, draft, submission_data, acceptance, checked_correction, reservation)
+            return _submit_with_payment(
+                request, draft, submission_data, acceptance, checked_correction, reservation, checked_fingerprint
+            )
     except PaymentAccountBusy as error:
         return JsonResponse(payment_error(draft, error), status=412)
 
 
-def _submit_with_payment(request, draft, submission_data, acceptance, checked_correction, reservation):
-    checked_fingerprint = fee_fingerprint(draft)
+def _submit_with_payment(
+    request, draft, submission_data, acceptance, checked_correction, reservation, checked_fingerprint
+):
     try:
         validate_filing_payment(
             draft.jurisdiction,

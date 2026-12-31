@@ -50,7 +50,7 @@ def filing_choices(draft, *, token=None):
         raise ValueError("We could not check the document types. Try again.") from exc
 
 
-def validate_document_types(draft, selections, documents, *, allow_blank=False, token=None):
+def validate_document_types(draft, selections, documents, *, allow_blank=False, options=None):
     """Validate identity and court choices without trusting posted display names."""
     ids = [item.get("id") for item in selections if isinstance(item, dict)]
     if (
@@ -61,7 +61,7 @@ def validate_document_types(draft, selections, documents, *, allow_blank=False, 
     ):
         raise ValueError("The document list changed. Reload this page before continuing.")
     choices = (
-        {item["value"]: item for item in filing_choices(draft, token=token)}
+        {item["value"]: item for item in (options if options is not None else filing_choices(draft))}
         if any(item.get("filing_type") for item in selections)
         else {}
     )

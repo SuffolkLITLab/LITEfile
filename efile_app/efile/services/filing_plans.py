@@ -23,6 +23,7 @@ from django.db import transaction
 from django.utils.dateparse import parse_date
 
 from efile.models import FilingDocument, FilingDraft, FilingPlan
+from efile.services.case_filing_types import draft_filing_options
 from efile.services.document_checklists import (
     REQUIREMENT_LABELS,
     REQUIREMENT_ORDER,
@@ -603,7 +604,7 @@ def link_case_to_plan(
     return plan
 
 
-def filing_type_for_item(draft: FilingDraft, item_id: str) -> tuple[str, str]:
+def filing_type_for_item(draft: FilingDraft, item_id: str, *, token=None) -> tuple[str, str]:
     """Work out what the court calls the document answering this checklist item.
 
     A filer who has just added their proposed order should not then have to
@@ -624,7 +625,7 @@ def filing_type_for_item(draft: FilingDraft, item_id: str) -> tuple[str, str]:
         # updated hierarchy. Other checklist items keep their configured names.
         from efile.services.waiver_documents import waiver_filing_types
 
-        matches = waiver_filing_types(draft)
+        matches = waiver_filing_types(draft, token=token)
         if not matches:
             logger.info("No fee waiver filing type found for court %s", draft.court_code)
         return (str(matches[0]["code"]), matches[0]["name"]) if matches else ("", "")
@@ -632,13 +633,7 @@ def filing_type_for_item(draft: FilingDraft, item_id: str) -> tuple[str, str]:
     if not wanted or not (draft.court_code and draft.case_type_code):
         return "", ""
 
-    options = _codes(
-        draft.jurisdiction,
-        f"{draft.court_code}/filing_types/",
-        initial="false" if draft.existing_case == ExistingCase.EXISTING else "true",
-        category_id=draft.case_category_code,
-        type_id=draft.case_type_code,
-    )
+    options = draft_filing_options(draft, token=token, public_lookup=_codes)
     for name in wanted:
         code = _code_for_name(options, name)
         if code:

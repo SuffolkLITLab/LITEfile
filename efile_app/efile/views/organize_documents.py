@@ -16,6 +16,7 @@ from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingDocument, FilingDraft
 from efile.services.case_filing_types import case_fingerprint, permitted_filing_types
 from efile.services.current_drafts import ensure_current_draft
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.document_choices import cached_court_choices, validate_document_types, validate_services
 from efile.services.document_extractions import queue_document_extraction
 from efile.services.drafts import draft_snapshot
@@ -266,6 +267,8 @@ def organize_documents(request, jurisdiction):
             _save_document_details(
                 draft, details, main_document_id, confirmed_case_fingerprint=data.get("case_fingerprint"), token=token
             )
+        except DocketLoginRequired as error:
+            return JsonResponse({"success": False, "error": str(error)}, status=401)
         except (json.JSONDecodeError, ValueError) as error:
             return JsonResponse({"success": False, "error": str(error)}, status=400)
 

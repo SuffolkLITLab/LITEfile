@@ -11,7 +11,9 @@ from django.conf import settings
 from django.urls import reverse
 
 from efile.models import FilingDraft
+from efile.services.case_filing_types import check_saved_filing_types
 from efile.services.draft_urls import draft_url
+from efile.services.existing_cases import masked_classification
 from efile.services.filings import describe_filing_detail, fetch_filing_detail
 from efile.workflow import RETURN_TO_REVIEW, with_return_to
 
@@ -185,11 +187,10 @@ def source_eligibility(request, draft, *, fetch=None, known=None):
     }
 
 
-def metadata_issues(draft, *, empty_choices: set[str] | None = None):
+def metadata_issues(draft, *, token=None, empty_choices: set[str] | None = None):
     """Check saved codes in their current scope, distinguishing empty lists from outages."""
     from efile.services.efsp_payload import _EfspLookups
 
-    lookups = _EfspLookups(budget=10)
     confirmed_empty: set[str] = empty_choices if empty_choices is not None else set()
     issues = []
     base = f"{settings.EFSP_URL}/jurisdictions/{draft.jurisdiction}/codes/courts/"
@@ -211,39 +212,45 @@ def metadata_issues(draft, *, empty_choices: set[str] | None = None):
 
     court = draft.court_code
     timing = "Subsequent" if draft.existing_case == "existing" else "Initial"
+    try:
+        category, case_type = check_saved_filing_types(draft, token)
+    except ValueError as exc:
+        return [{"message": str(exc), "view": "organize_documents"}]
+    lookups = _EfspLookups(budget=10)
     check("", court, "court", "extraction_review", params={"with_names": "true"})
     if not court:
         return issues
     check(
         f"{court}/categories",
-        draft.case_category_code,
+        category,
         "case category",
         "extraction_review",
         params={"timing": timing, "fileable_only": "true"},
     )
-    if not draft.case_category_code:
+    if not category:
         return issues
     check(
         f"{court}/case_types/",
-        draft.case_type_code,
+        case_type,
         "case type",
         "extraction_review",
-        params={"category_id": draft.case_category_code, "timing": timing},
+        params={"category_id": category, "timing": timing},
     )
-    if not draft.case_type_code:
+    if not case_type:
         return issues
     for doc in draft.documents.all():
-        check(
-            f"{court}/filing_types/",
-            doc.filing_type_code,
-            f"filing code for {doc.name}",
-            "organize_documents",
-            params={
-                "initial": "false" if draft.existing_case == "existing" else "true",
-                "category_id": draft.case_category_code,
-                "type_id": draft.case_type_code,
-            },
-        )
+        if not masked_classification(draft):
+            check(
+                f"{court}/filing_types/",
+                doc.filing_type_code,
+                f"filing code for {doc.name}",
+                "organize_documents",
+                params={
+                    "initial": "false" if draft.existing_case == "existing" else "true",
+                    "category_id": category,
+                    "type_id": case_type,
+                },
+            )
         if not doc.filing_type_code:
             continue
         for field, endpoint, label in (
@@ -268,7 +275,7 @@ def metadata_issues(draft, *, empty_choices: set[str] | None = None):
     for party in draft.parties.all():
         if party.source != "court" and (party.role != "filer" or party.is_self or party.is_filing_party):
             check(
-                f"{court}/case_types/{draft.case_type_code}/party_types",
+                f"{court}/case_types/{case_type}/party_types",
                 party.party_type,
                 f"party type for {party}",
                 "parties",
@@ -298,7 +305,7 @@ def storage_issues(draft):
     return issues
 
 
-def correction_readiness(draft):
+def correction_readiness(draft, *, token=None):
     """Same blockers on Review and submit; never clears answers to validate them."""
     if not draft.correction_of_id:
         return []
@@ -320,7 +327,7 @@ def correction_readiness(draft):
             }
         )
     empty_choices = set()
-    metadata = metadata_issues(draft, empty_choices=empty_choices)
+    metadata = metadata_issues(draft, token=token, empty_choices=empty_choices)
     issues = [issue for issue in issues if issue.get("path") not in empty_choices]
     known_paths = {issue.get("path") for issue in issues} | empty_choices
     from efile.services.handoff import documents_replaced

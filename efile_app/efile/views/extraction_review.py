@@ -17,8 +17,9 @@ from efile.services.account_profile import cached_account_profile
 from efile.services.ai_review_analytics import record_ai_review
 from efile.services.case_filing_types import case_fingerprint
 from efile.services.current_drafts import ensure_current_draft
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.document_checklists import resolve_filer_roles
-from efile.services.document_choices import save_document_type, validate_document_types
+from efile.services.document_choices import filing_choices, save_document_type, validate_document_types
 from efile.services.document_extractions import EXTRACTION_SKIPPED, extraction_for_document, extraction_is_waiting
 from efile.services.document_preparation import PreparationError, PreparationUnavailable
 from efile.services.document_previews import (
@@ -181,13 +182,6 @@ def _document_approval_error(draft, request):
 
 @require_http_methods(["GET", "POST"])
 def extraction_review(request, jurisdiction):
-    if request.method == "POST":
-        with transaction.atomic():
-            return _extraction_review(request, jurisdiction)
-    return _extraction_review(request, jurisdiction)
-
-
-def _extraction_review(request, jurisdiction):
     token = get_tyler_token(request, jurisdiction)
     if not request.user.is_authenticated or not token:
         return redirect("efile_login", jurisdiction=jurisdiction)
@@ -198,8 +192,31 @@ def _extraction_review(request, jurisdiction):
         current_step=WorkflowStepKey.EXTRACTION_REVIEW,
         workflow_version=2,
     )
-    if request.method == "POST":
-        draft = FilingDraft.objects.select_for_update().get(pk=draft.pk)
+    if request.method != "POST":
+        return _extraction_review(request, jurisdiction, draft)
+    # Resolve the court's choices before locking. The form fingerprint and
+    # document IDs are still checked against the locked draft below.
+    choices = None
+    existing = request.POST.get("existing_case", draft.existing_case)
+    if (
+        existing == ExistingCase.EXISTING
+        and import_ready(draft)
+        and request.POST.get("case_fingerprint") == case_fingerprint(draft)
+        and any(request.POST.get(f"document_type_{pk}") for pk in request.POST.getlist("document_id"))
+    ):
+        try:
+            choices = filing_choices(draft, token=token)
+        except DocketLoginRequired:
+            return redirect("efile_login", jurisdiction=jurisdiction)
+        except ValueError as error:
+            messages.error(request, str(error))
+            return redirect(request.get_full_path())
+    with transaction.atomic():
+        locked = FilingDraft.objects.select_for_update().get(pk=draft.pk)
+        return _extraction_review(request, jurisdiction, locked, choices=choices)
+
+
+def _extraction_review(request, jurisdiction, draft, *, choices=None):
     from efile.services.document_preparation_queue import unfinished_preparation
 
     if unfinished_preparation(draft):
@@ -294,7 +311,7 @@ def _extraction_review(request, jurisdiction):
                         selections,
                         list(FilingDocument.objects.filter(draft=draft)),
                         allow_blank=True,
-                        token=token,
+                        options=choices,
                     )
             except (ValueError, TypeError) as exc:
                 document_choices_error = str(exc)

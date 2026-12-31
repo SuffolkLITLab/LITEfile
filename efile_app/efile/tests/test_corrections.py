@@ -358,7 +358,7 @@ def test_correction_browser(live_server, client, original, monkeypatch, tmp_path
         "efile.api.filing_views.requests.post", lambda *args, **kwargs: FakeResponse(200, efsp_fee_response("0"))
     )
     monkeypatch.setattr("efile.api.filing_views.prepare_efile_payload", lambda *args, **kwargs: None)
-    monkeypatch.setattr("efile.views.payment.estimate_fees", lambda draft: {"known": False})
+    monkeypatch.setattr("efile.views.payment.estimate_fees", lambda draft, **kwargs: {"known": False})
     forward = Mock(
         return_value=JsonResponse(
             {

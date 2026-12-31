@@ -226,7 +226,7 @@ def test_masked_case_uses_same_authenticated_choices_for_display_and_save(masked
 def test_failed_case_lookup_never_retries_with_generic_codes(masked_case, client, status):
     with patch("efile.services.case_filing_types.requests.get", return_value=MagicMock(status_code=status)) as get:
         response = client.get(reverse("case_filing_types", kwargs={"jurisdiction": "illinois"}))
-    assert response.status_code == 409
+    assert response.status_code == (401 if status == 401 else 409)
     assert "no-store" in response["Cache-Control"]
     get.assert_called_once()
 
@@ -266,3 +266,190 @@ def test_masked_case_needs_credentials(masked_case):
     with patch("efile.services.case_filing_types.requests.get") as get, pytest.raises(ValueError):
         permitted_filing_types(masked_case)
     get.assert_not_called()
+
+
+def court_response(rows):
+    response = MagicMock(status_code=200)
+    response.json.return_value = rows
+    return response
+
+
+@pytest.mark.parametrize("state", ["massachusetts", "vermont", "future"])
+def test_masked_case_uses_configured_jurisdiction_and_accepts_literal_codes(masked_case, state):
+    draft = masked_case
+    draft.jurisdiction = state
+    draft.court_code = "county:division"
+    draft.case_category_code = "CIV"
+    draft.case_type_code = "**SECURED**"
+    draft.existing_case_snapshot = loaded_case_snapshot(draft)
+    record = {
+        "caseDocketID": "Num-ber",
+        "caseTrackingID": draft.previous_case_id,
+        "caseCourt": {"identificationID": draft.court_code},
+        "caseCategoryText": "CIV",
+        "caseTypeText": "SC-1",
+    }
+    with (
+        patch("efile.utils.efsp_security.config_loader.get_available_jurisdictions", return_value=[state]),
+        patch("requests.get", side_effect=[court_response([record]), court_response([])]) as get,
+    ):
+        assert permitted_filing_types(draft, token="private") == []
+    search, choices = get.call_args_list
+    assert f"/jurisdictions/{state}/cases/courts/county%3Adivision/" in search.args[0]
+    assert search.kwargs["headers"][f"tyler-token-{state}"] == "private"
+    assert f"/jurisdictions/{state}/codes/courts/county%3Adivision/" in choices.args[0]
+    assert choices.kwargs["params"] == {"initial": "false", "category_id": "CIV", "type_id": "SC-1"}
+    assert "headers" not in choices.kwargs
+
+
+@pytest.mark.parametrize("variant", ["duplicate", "unrelated", "alternate", "no_docket", "lineage"])
+def test_recheck_accepts_the_same_case_as_docket_search(masked_case, search_case, variant):
+    draft = masked_case
+    draft.docket_number = "2025OP000001"
+    draft.existing_case_snapshot = loaded_case_snapshot(draft)
+    search_case["caseDocketID"] = draft.docket_number
+    rows = [search_case]
+    if variant == "duplicate":
+        rows.append(search_case.copy())
+    elif variant == "unrelated":
+        rows.append({**search_case, "caseDocketID": "2025OP000002", "caseTrackingID": "other"})
+    elif variant == "no_docket":
+        del search_case["caseDocketID"]
+    elif variant == "lineage":
+        draft.existing_case_snapshot["court_local_case_id"] = search_case["caseTrackingID"] = "local"
+
+    def lookup(url, *, params, **kwargs):
+        if url.endswith("/cases"):
+            if variant == "alternate" and params["docket_number"] != "2025OP1":
+                return court_response([])
+            return court_response(rows.copy())
+        assert params["type_id"] == "200"
+        return court_response([{"code": "123", "name": "Answer"}])
+
+    with patch("requests.get", side_effect=lookup):
+        assert permitted_filing_types(draft, token="token")[0]["value"] == "123"
+
+
+def test_conflicting_rows_for_one_case_block_classification(masked_case, search_case):
+    records = [search_case, {**search_case, "caseCategoryText": "201"}]
+    with patch("requests.get", return_value=court_response(records)) as get, pytest.raises(ValueError):
+        permitted_filing_types(masked_case, token="token")
+    get.assert_called_once()
+
+
+def test_waiver_checklist_payment_and_confirmation_agree(client, masked_case, search_case):
+    from efile.models import FilingPlan
+    from efile.services.fee_estimates import estimate_fees
+    from efile.services.filing_plans import filing_type_for_item
+    from efile.tests.test_document_checks import checks, confirm
+    from efile.tests.test_waiver_documents import endpoint
+
+    draft = masked_case
+    draft.plan = FilingPlan.objects.create(
+        user=draft.user,
+        jurisdiction=draft.jurisdiction,
+        checklist={"fee_waiver": {}, "motion": {"filing_type_names": ["Motion"]}},
+    )
+    doc = draft.documents.get()
+    catalog = [
+        {"code": "internal", "name": "Fee waiver", "iscourtuseonly": True},
+        {"code": "correct", "name": "Fee waiver", "casetypeid": "200", "fee": "15"},
+        {"code": "motion", "name": "Motion"},
+    ]
+    with (
+        patch("requests.get", side_effect=[court_response([search_case]), court_response(catalog)] * 5) as get,
+        patch("efile.views.waiver_documents.waiver_document_choices", return_value=([], {})),
+    ):
+        response = client.get(endpoint(draft))
+        assert "no-store" in response["Cache-Control"]
+        assert response.json()["filing_types"] == [{"code": "correct", "name": "Fee waiver"}]
+        selected = response.json()["selected"]
+        assert filing_type_for_item(draft, "fee_waiver", token="token") == (selected, "Fee waiver")
+        assert filing_type_for_item(draft, "motion", token="token") == ("motion", "Motion")
+        assert client.post(checks(draft), confirm(doc, filing_type=selected)).status_code == 200
+        assert estimate_fees(draft, token="token")["rows"][0]["amount"] == "~$15.00"
+    for call in get.call_args_list[1::2]:
+        assert call.kwargs["params"]["type_id"] == "200"
+
+
+def test_document_confirmation_rechecks_the_case_after_the_network_call(client, masked_case):
+    from efile.tests.test_document_checks import checks, confirm
+
+    doc = masked_case.documents.get()
+    events = []
+    lock = FilingDraft.objects.select_for_update
+
+    def lookup(draft, **kwargs):
+        events.append("court")
+        FilingDraft.objects.filter(pk=draft.pk).update(previous_case_id="changed")
+        return [{"value": "motion", "text": "Motion"}]
+
+    def locking(*args, **kwargs):
+        events.append("lock")
+        return lock(*args, **kwargs)
+
+    with (
+        patch("efile.views.document_checks.filing_choices", side_effect=lookup),
+        patch.object(FilingDraft.objects, "select_for_update", side_effect=locking),
+    ):
+        response = client.post(checks(masked_case), confirm(doc, filing_type="motion"))
+    assert response.status_code == 409
+    assert events == ["court", "lock"]
+    doc.refresh_from_db()
+    assert not doc.filing_type_code
+
+
+@pytest.mark.parametrize("old_code", ["generic", "valid_but_missing_amount_rule"])
+def test_resuming_an_old_draft_requires_current_choices_before_submission(client, masked_case, search_case, old_code):
+    draft = masked_case
+    draft.selected_payment_account_id = "payment"
+    draft.save()
+    draft.documents.update(filing_type_code=old_code)
+    option = {"code": "valid_but_missing_amount_rule", "name": "Motion"}
+    catalog = [option, {**option, "name": "Another label", "amountincontroversy": "Required"}]
+    with (
+        patch("requests.get", side_effect=[court_response([search_case]), court_response(catalog)] * 2),
+        patch("efile.views.submission._claim_for_submission") as claim,
+    ):
+        review = client.get(reverse("case_review", args=[draft.jurisdiction]))
+        assert review.status_code == 302 and "organize-documents" in review.url
+        submit = client.post(reverse("submit_final_filing"), {}, content_type="application/json")
+    assert submit.status_code == 412
+    assert "Organize documents" in submit.json()["error"]
+    claim.assert_not_called()
+
+
+def test_masked_party_roles_and_corrections_use_the_same_verified_type(masked_case, search_case):
+    from efile.services.corrections import metadata_issues
+    from efile.services.people import get_party_types
+
+    draft = masked_case
+    draft.documents.update(filing_type_code="motion")
+    with patch(
+        "requests.get", side_effect=[court_response([search_case]), court_response([{"code": "1", "name": "Party"}])]
+    ) as get:
+        assert get_party_types(draft, token="token")[0]["code"] == "1"
+        assert get.call_args.args[0].endswith("/case_types/200/party_types")
+    with (
+        patch(
+            "requests.get",
+            side_effect=[court_response([search_case]), court_response([{"code": "motion", "name": "Motion"}])],
+        ) as get,
+        patch("efile.services.efsp_payload._EfspLookups.get", return_value=[]) as lookup,
+    ):
+        metadata_issues(draft, token="token")
+    urls = [call.args[0] for call in lookup.call_args_list]
+    assert all("CONFIDENTIAL" not in url for url in urls)
+    assert any("case_types/?category_id=100&timing=Subsequent" in url for url in urls)
+    assert get.call_args.kwargs["params"] == {"initial": "false", "category_id": "100", "type_id": "200"}
+
+
+def test_expired_login_asks_the_filer_to_sign_in_before_saving(client, masked_case):
+    from efile.tests.test_document_checks import checks, confirm
+
+    doc = masked_case.documents.get()
+    with patch("requests.get", return_value=MagicMock(status_code=401)) as get:
+        response = client.post(checks(masked_case), confirm(doc, filing_type="generic"))
+    assert response.status_code == 401
+    assert "Sign in again" in response.json()["error"]
+    get.assert_called_once()

@@ -3,6 +3,7 @@
 import re
 from decimal import Decimal, InvalidOperation
 
+from efile.services.case_filing_types import draft_filing_options
 from efile.services.fee_surcharges import PLATFORM_FEE_LABEL, matching_exemption, surcharge_estimate
 from efile.services.filing_plans import _codes
 from efile.utils.config_loader import config_loader
@@ -56,17 +57,15 @@ def amount_range(draft, document, option, rules):
     return contingent_fee(draft, document, rules)
 
 
-def estimate_fees(draft, *, first_use=None, exemption=None):
+def estimate_fees(draft, *, first_use=None, exemption=None, token=None):
     config = (config_loader.load_jurisdiction_config(draft.jurisdiction) or {}).get("fee_estimates", {})
     waiver_exemption = matching_exemption(config.get("surcharges", {}), draft, exemption) or {}
     documents = list(draft.documents.all())
-    options = _codes(
-        draft.jurisdiction,
-        f"{draft.court_code}/filing_types/",
-        initial="false" if draft.existing_case == "existing" else "true",
-        category_id=draft.case_category_code,
-        type_id=draft.case_type_code,
-    )
+    try:
+        options = draft_filing_options(draft, token=token, public_lookup=_codes)
+    except ValueError:
+        # A failed case check makes this estimate unavailable.
+        options = []
     by_code = {str(option.get("code")): option for option in options}
     rows = []
     low = high = Decimal("0")

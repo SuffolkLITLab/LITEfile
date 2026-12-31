@@ -125,7 +125,7 @@ def efile_payment(request, jurisdiction):
         # Sent back with the fee request, so the quote is only kept if it
         # priced the filing as this page shows it (see fee_inputs_token).
         "fee_inputs_token": fee_inputs_token(draft),
-        "fee_estimate": estimate_fees(draft),
+        "fee_estimate": estimate_fees(draft, token=get_tyler_token(request, jurisdiction)),
         "fee_waiver": config_loader.load_jurisdiction_config(jurisdiction).get("fee_waiver", {}),
     }
     context.update(get_workflow_context(WorkflowStepKey.PAYMENT, jurisdiction, draft))

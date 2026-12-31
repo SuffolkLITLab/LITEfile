@@ -101,7 +101,11 @@ def _attach_to_item(request, draft, plan, jurisdiction):
     # The plan knows what this document is, so it can say what the court calls
     # it. Only ever fills a blank: a filing type the filer chose is theirs.
     if not document.filing_type_code:
-        code, name = filing_type_for_item(draft, item_id)
+        try:
+            code, name = filing_type_for_item(draft, item_id, token=get_tyler_token(request, jurisdiction))
+        except ValueError as error:
+            messages.warning(request, str(error))
+            code, name = "", ""
         if code:
             document.filing_type_code = code
             document.filing_type_name = name

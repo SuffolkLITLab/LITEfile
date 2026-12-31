@@ -10,6 +10,7 @@ from efile.api.suffolk_api_views import get_tyler_token
 from efile.models import FilingParty
 from efile.party_sides import PARTY_SIDE_LABELS
 from efile.services.current_drafts import ensure_current_draft
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.drafts import draft_snapshot
 from efile.services.extracted_parties import party_display_name
 from efile.services.people import (
@@ -210,7 +211,13 @@ def parties(request, jurisdiction):
     filer = FilingParty.objects.filter(draft=draft, role="filer").first()
     if filer is None:
         return redirect("your_information", jurisdiction=jurisdiction)
-    party_types = get_party_types(draft)
+    try:
+        party_types = get_party_types(draft, token=get_tyler_token(request, jurisdiction))
+    except DocketLoginRequired:
+        return redirect("efile_login", jurisdiction=jurisdiction)
+    except ValueError as error:
+        messages.error(request, str(error))
+        return redirect("case_confirmation", jurisdiction=jurisdiction)
     # A person the filer started adding and never named is not a party they
     # meant to add, and reaches this list as an entry they cannot tell apart
     # from one they did. Only ever cleared on the way in: a POST is somebody
