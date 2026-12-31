@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from efile.models import FilingDraft
 from efile.services.case_filing_types import check_saved_filing_types
+from efile.services.docket_lookup import DocketLoginRequired
 from efile.services.draft_urls import draft_url
 from efile.services.existing_cases import needs_case_lookup
 from efile.services.filings import describe_filing_detail, fetch_filing_detail
@@ -214,6 +215,8 @@ def metadata_issues(draft, *, token=None, empty_choices: set[str] | None = None)
     timing = "Subsequent" if draft.existing_case == "existing" else "Initial"
     try:
         category, case_type = check_saved_filing_types(draft, token)
+    except DocketLoginRequired:
+        raise
     except ValueError as exc:
         return [{"message": str(exc), "view": "organize_documents"}]
     lookups = _EfspLookups(budget=10)

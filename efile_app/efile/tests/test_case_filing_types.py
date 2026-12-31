@@ -278,6 +278,14 @@ def court_response(rows):
     return response
 
 
+def test_empty_placeholders_do_not_hide_the_courts_codes(masked_case, search_case):
+    search_case.update(caseTypeText=None, caseCourt=None)
+    search_case["rest"][0]["value"]["caseCategoryText"] = {"value": ""}
+    with patch("requests.get", side_effect=[court_response([search_case]), court_response([])]) as get:
+        permitted_filing_types(masked_case, token="token")
+    assert get.call_args.kwargs["params"] == {"initial": "false", "category_id": "100", "type_id": "200"}
+
+
 @pytest.mark.parametrize("state", ["massachusetts", "vermont", "future"])
 def test_masked_case_uses_configured_jurisdiction_and_preserves_leading_zeros(masked_case, state):
     draft = masked_case
@@ -449,6 +457,21 @@ def test_masked_party_roles_and_corrections_use_the_same_verified_type(masked_ca
     assert all("CONFIDENTIAL" not in url for url in urls)
     assert any("case_types/?category_id=100&timing=Subsequent" in url for url in urls)
     assert get.call_args.kwargs["params"] == {"initial": "false", "category_id": "100", "type_id": "200"}
+
+
+def test_expired_login_on_a_correction_requires_sign_in_at_review_and_submit(client, masked_case):
+    draft = masked_case
+    draft.correction_of = FilingDraft.objects.create(user=draft.user, jurisdiction=draft.jurisdiction)
+    draft.save()
+    with (
+        patch("requests.get", return_value=MagicMock(status_code=401)),
+        patch("efile.views.submission._claim_for_submission") as claim,
+    ):
+        review = client.get(reverse("case_review", args=[draft.jurisdiction]))
+        submit = client.post(reverse("submit_final_filing"), {}, content_type="application/json")
+    assert review.status_code == 302 and review.url == reverse("efile_login", args=[draft.jurisdiction])
+    assert submit.status_code == 401
+    claim.assert_not_called()
 
 
 def test_expired_login_asks_the_filer_to_sign_in_before_saving(client, masked_case):

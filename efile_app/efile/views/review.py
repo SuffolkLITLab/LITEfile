@@ -179,8 +179,12 @@ def case_review(request, jurisdiction):
     if draft.correction_of_id:
         from efile.services.corrections import correction_readiness, submission_url
 
+        try:
+            issues = correction_readiness(draft, token=token)
+        except DocketLoginRequired:
+            return redirect("efile_login", jurisdiction=jurisdiction)
         context.update(
-            correction_issues=correction_readiness(draft, token=token),
+            correction_issues=issues,
             original_filing_url=submission_url(draft.correction_of),
             clerk_return=draft.clerk_return,
         )

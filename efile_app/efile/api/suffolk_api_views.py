@@ -110,8 +110,8 @@ def lookup_case(request):
             # can be used to look up a category or type.
             case_type = text(case.get("caseTypeText"))
             for part in map(unwrap, case.get("rest") or []):
-                if isinstance(part, dict) and "caseTypeText" in part:
-                    case_type = text(part["caseTypeText"])
+                if isinstance(part, dict) and (value := text(part.get("caseTypeText"))):
+                    case_type = value
                     break
             for field, endpoint, code in (
                 ("caseCategory", "categories", text(case.get("caseCategoryText"))),

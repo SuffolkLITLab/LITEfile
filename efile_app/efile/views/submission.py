@@ -223,7 +223,10 @@ def _submit_draft(request, draft):
 
         checked_correction = readiness_fingerprint(draft)
 
-        issues = correction_readiness(draft, token=token)
+        try:
+            issues = correction_readiness(draft, token=token)
+        except DocketLoginRequired as error:
+            return JsonResponse({"success": False, "error": str(error)}, status=401)
         if issues:
             return JsonResponse(
                 {

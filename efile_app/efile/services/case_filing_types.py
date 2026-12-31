@@ -42,13 +42,16 @@ def _record_codes(record, draft):
         draft.existing_case_snapshot.get("court_local_case_id"),
     ):
         raise ValueError
-    rest = case.get("rest", [])
+    rest = case.get("rest")
+    if rest is None:
+        rest = []
     if not isinstance(rest, list):
         raise ValueError
     parts = [case] + [part for part in map(unwrap, rest) if isinstance(part, dict)]
-    courts = {field(part["caseCourt"], "identificationID") for part in parts if "caseCourt" in part}
-    types = {text(part["caseTypeText"]) for part in parts if "caseTypeText" in part}
-    categories = {text(part["caseCategoryText"]) for part in parts if "caseCategoryText" in part}
+    # A field may be empty on the case and populated in its augmentation.
+    courts = {field(part.get("caseCourt"), "identificationID") for part in parts} - {""}
+    types = {text(part.get("caseTypeText")) for part in parts} - {""}
+    categories = {text(part.get("caseCategoryText")) for part in parts} - {""}
     if courts != {draft.court_code} or len(types) != 1 or len(categories) != 1:
         raise ValueError
     codes = categories.pop(), types.pop()
