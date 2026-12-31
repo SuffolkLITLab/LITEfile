@@ -48,7 +48,9 @@ def fetch_docket_records(url, headers, spelling, *, timeout):
     if response.status_code == 401:
         raise DocketLoginRequired()
     response.raise_for_status()
-    if response.status_code != 200:
+    # CasesService also returns usable matches with 203 when the court's
+    # case management system is unavailable. Validate those rows as usual.
+    if response.status_code not in (200, 203):
         raise DocketLookupError("The court did not return a search result. Please try again.")
     records = response.json()
     if not isinstance(records, list) or any(

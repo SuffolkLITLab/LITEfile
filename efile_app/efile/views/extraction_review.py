@@ -197,6 +197,7 @@ def extraction_review(request, jurisdiction):
     # Resolve the court's choices before locking. The form fingerprint and
     # document IDs are still checked against the locked draft below.
     choices = None
+    choices_error = ""
     existing = request.POST.get("existing_case", draft.existing_case)
     if (
         existing == ExistingCase.EXISTING
@@ -209,14 +210,13 @@ def extraction_review(request, jurisdiction):
         except DocketLoginRequired:
             return redirect("efile_login", jurisdiction=jurisdiction)
         except ValueError as error:
-            messages.error(request, str(error))
-            return redirect(request.get_full_path())
+            choices_error = str(error)
     with transaction.atomic():
         locked = FilingDraft.objects.select_for_update().get(pk=draft.pk)
-        return _extraction_review(request, jurisdiction, locked, choices=choices)
+        return _extraction_review(request, jurisdiction, locked, choices=choices, choices_error=choices_error)
 
 
-def _extraction_review(request, jurisdiction, draft, *, choices=None):
+def _extraction_review(request, jurisdiction, draft, *, choices=None, choices_error=""):
     from efile.services.document_preparation_queue import unfinished_preparation
 
     if unfinished_preparation(draft):
@@ -284,9 +284,9 @@ def _extraction_review(request, jurisdiction, draft, *, choices=None):
         role_confirmation_required = any(role["suggested"] for role in roles) or draft.filer_role in offered_roles
         filer_role = request.POST.get("filer_role", "")
 
-        document_choices_error = ""
+        document_choices_error = choices_error
         validated_types = None
-        if request.POST.getlist("document_id"):
+        if not document_choices_error and request.POST.getlist("document_id"):
             try:
                 if request.POST.get("case_fingerprint") != case_fingerprint(draft):
                     raise ValueError("Your case changed. Reload this page before continuing.")

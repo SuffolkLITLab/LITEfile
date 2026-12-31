@@ -320,7 +320,12 @@ def get_party_types(draft: FilingDraft, *, token=None) -> list[dict[str, Any]]:
         # protected case. Do not use browser-supplied IDs before confirmation.
         if not import_ready(draft) or (not token and needs_case_lookup(draft)):
             return []
-        _, case_type = verified_case_codes(draft, token)
+        try:
+            _, case_type = verified_case_codes(draft, token)
+        except ValueError:
+            if not token:
+                return []
+            raise
     url = (
         f"{settings.EFSP_URL}/jurisdictions/{draft.jurisdiction}/codes/courts/"
         f"{draft.court_code}/case_types/{case_type}/party_types"

@@ -306,7 +306,7 @@ def test_masked_case_uses_configured_jurisdiction_and_preserves_leading_zeros(ma
     assert "headers" not in choices.kwargs
 
 
-@pytest.mark.parametrize("variant", ["duplicate", "unrelated", "alternate", "no_docket", "lineage"])
+@pytest.mark.parametrize("variant", ["duplicate", "unrelated", "alternate", "no_docket", "lineage", "court_offline"])
 def test_recheck_accepts_the_same_case_as_docket_search(masked_case, search_case, variant):
     draft = masked_case
     draft.docket_number = "2025OP000001"
@@ -326,7 +326,10 @@ def test_recheck_accepts_the_same_case_as_docket_search(masked_case, search_case
         if url.endswith("/cases"):
             if variant == "alternate" and params["docket_number"] != "2025OP1":
                 return court_response([])
-            return court_response(rows.copy())
+            response = court_response(rows.copy())
+            if variant == "court_offline":
+                response.status_code = 203
+            return response
         assert params["type_id"] == "200"
         return court_response([{"code": "123", "name": "Answer"}])
 
@@ -493,3 +496,32 @@ def test_initial_lookup_does_not_use_labels_in_code_urls(client, masked_case, se
     assert "fullResponse" not in result.json()
     assert "no-store" in result["Cache-Control"]
     get.assert_called_once()
+
+
+def test_lookup_outage_preserves_the_submitted_choice_without_saving_it(client, masked_case):
+    import requests
+
+    doc = masked_case.documents.get()
+    data = {
+        "case_fingerprint": case_fingerprint(masked_case),
+        "document_id": [doc.pk],
+        "existing_case": "existing",
+        f"document_type_{doc.pk}": "73803",
+    }
+    with patch("requests.get", side_effect=requests.Timeout):
+        response = client.post(reverse("extraction_review", args=["illinois"]), data)
+    assert response.status_code == 200
+    assert response.context["documents"][0].filing_type_code == "73803"
+    doc.refresh_from_db()
+    assert not doc.filing_type_code
+
+
+def test_stale_case_can_render_navigation_but_cannot_offer_party_roles(confirmed_case):
+    from efile.services.people import get_party_types
+
+    confirmed_case.case_type_code = "999"
+    with patch("requests.get") as get:
+        assert get_party_types(confirmed_case) == []
+        with pytest.raises(ValueError, match="Confirm the court case again"):
+            get_party_types(confirmed_case, token="token")
+    get.assert_not_called()
