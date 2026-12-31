@@ -4,90 +4,89 @@ A minimal Django app for form submission and review. The Django project lives un
 
 ## Quick start
 
-- __Requirements__
-  - Python 3.10+
-  - uv
-
-### Single-command local startup (`run_all.sh`)
-
-To quickly run the entire local development stack without building the full Docker container:
+LITEfile requires Python 3.12 or newer and Astral `uv`. Use Python 3.12 for a
+fresh install so the locked ONNX Runtime dependency has a matching wheel.
+On macOS, install uv with `brew install uv` or use the installer below. To
+install Python 3.12 through uv, run `uv python install 3.12`.
 
 ```bash
-./run_all.sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-This script:
+### Check that the sign-in page loads
 
-- Verifies Astral `uv` and synchronizes the local virtual environment (`efile_app/.venv`)
-- Automatically initializes `efile_app/.env` from `.env.example` if needed
-- Starts LocalStack (S3 mock) in Docker if Docker is running
-- Applies Django database migrations
-- Runs the Django development server (`http://127.0.0.1:8000`) and background extraction worker together
-- Starts the filing code index worker, which copies changed courts' codes from the EFSP codes database once a day and indexes them
-- Cleanly stops all child processes upon pressing `Ctrl+C`
+From the repository root, run:
 
-Filing code search becomes available after the first successful sync, which needs `EFSP_CODES_DATABASE_URL` in `efile_app/.env` (the test EFSP's codes database, read only). `--legacy-code-crawl` explicitly enables the older full crawler instead.
+```bash
+UV_PYTHON=3.12 ./run_all.sh --no-docker --no-worker --no-code-index
+```
 
-Run `./run_all.sh --help` to see additional options (e.g., custom ports, running without Docker, or `--no-code-index` to skip the court code index worker).
+Open http://127.0.0.1:8000/choose-jurisdiction, select a state, and open its
+sign-in page. For a direct HTTP check, run this in a second terminal and
+expect `200`:
 
-### Using uv manually
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8000/jurisdiction/illinois/login/
+```
 
-- __0) Install uv__ (one-time)
-  - macOS (Homebrew):
-    ```bash
-    brew install uv
-    ```
-  - Or official installer:
-    ```bash
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    ```
+The launcher syncs `efile_app/.venv`, copies `efile_app/.env.example` if the
+app's `.env` is missing, and applies migrations to the configured database
+(SQLite by default). Opening the sign-in page requires no Docker, workers, or
+external credentials. Stop at the page for this check. Submitting the form
+contacts the configured court service.
 
-- __1) Sync dependencies__
-  From the project root (this will create `.venv/` and install deps from `pyproject.toml`):
-  ```bash
-  uv sync
-  ```
+### Run the same check manually
 
-- __2) Initialize the database__
-  ```bash
-  cd efile_app
-  uv run python manage.py migrate --run-syncdb
-  ```
+Start at the repository root. Run `uv sync`, `uv run`, and Django commands from
+`efile_app/`, where `pyproject.toml`, `uv.lock`, and `manage.py` live:
 
-- __3) Run the development server__
-  ```bash
-  uv run python manage.py runserver
-  ```
-  Then open http://127.0.0.1:8000/login in your browser.
+```bash
+cd efile_app
+test -f .env || cp -n .env.example .env
+uv sync --python 3.12 --locked --group dev
+uv run python manage.py migrate --noinput
+uv run python manage.py runserver 127.0.0.1:8000
+```
 
-- __4) Run the document extraction worker__
-  In a second terminal, from `efile_app/`:
-  ```bash
-  uv run python manage.py process_document_extractions
-  ```
-  The upload page stores PDFs immediately; this worker analyzes queued lead documents in the background.
+The sample leaves `DATABASE_URL` blank to select `efile_app/db.sqlite3`. If
+you copied the old PostgreSQL placeholder, development settings warn and use
+SQLite. Clear the placeholder in your app's `.env` to dismiss the warning.
+If you configured a database yourself, Django uses that URL. Variables
+already exported in your shell take precedence over `efile_app/.env`.
 
-#### Activate the venv instead of using `uv run` (optional)
+To run Django without `uv run` after syncing, activate the virtual environment
+from `efile_app/`. Use `source .venv/bin/activate` on macOS or Linux, or
+`.venv\Scripts\Activate.ps1` in PowerShell.
 
-`uv sync` creates `.venv/`. You can activate it and run Django commands normally:
+### Run local integrations
 
-- macOS/Linux:
-  ```bash
-  source .venv/bin/activate
-  cd efile_app
-  python manage.py migrate --run-syncdb
-  python manage.py runserver
-  ```
+From the repository root, `./run_all.sh` also tries to start LocalStack in
+Docker and starts workers for document extraction and filing code search.
+Run `./run_all.sh --help` for options. The native app uses
+`http://127.0.0.1:4566` for LocalStack with dummy `test` credentials. Compose
+gives its app containers their own SQLite path and uses
+`http://localstack:4566` on the Docker network. For Compose interpolation
+(such as `EFSP_TEST_DOCUMENT_URL`), use the shell or the repository-root
+`.env` when running Compose from the root. Django reads `efile_app/.env`
+inside the container and gives the container environment precedence.
+If your older `efile_app/.env` uses `http://localstack:4566`, set
+`AWS_S3_ENDPOINT_URL=http://127.0.0.1:4566` for native uploads.
 
-- Windows (PowerShell):
-  ```powershell
-  .venv\Scripts\Activate.ps1
-  cd efile_app
-  python manage.py migrate --run-syncdb
-  python manage.py runserver
-  ```
+Provide credentials only for the integration you're using:
 
-Deactivate with `deactivate` when you're done.
+- **Court sign-in and integration tests** require the test proxy's
+  `SUFFOLK_EFILE_API_KEY` and a Tyler test account. For automated tests, set
+  `TESTS_TYLER_USERNAME` and `TESTS_TYLER_PASSWORD`.
+- **Filing code search** needs a read-only `EFSP_CODES_DATABASE_URL` for the
+  test proxy's codes database in the default sync mode. Search becomes
+  available after the first successful sync.
+- **Document storage** uses the dummy keys with LocalStack. Use AWS
+  credentials and remove `AWS_S3_ENDPOINT_URL` to use an AWS S3 bucket.
+- **Document processing** uses credentials for the configured extraction
+  provider (such as `OPENAI_API_KEY`) and Gotenberg credentials if the
+  conversion server requires them.
+
+See [testing help](testing/README.md) for integration setup.
 
 ## Optional
 
@@ -108,7 +107,7 @@ Deactivate with `deactivate` when you're done.
 - __Static files__
   During development, static files are served automatically. No `collectstatic` is needed.
 
-## AWS S3 setup (required for file uploads)
+## Connecting to AWS S3
 
 The application uses AWS S3 for document storage and file uploads. Follow these steps to set up your S3 bucket:
 
@@ -148,15 +147,13 @@ Create an IAM principal for the application with this policy, replacing `YOUR-BU
 
 ### 3. Configure environment variables
 
-Copy the example environment file and update the S3 settings:
+If you haven't created the app's environment file, copy the example from the repository root:
 
 ```bash
-cp efile_app/.env.example efile_app/.env
+cp -n efile_app/.env.example efile_app/.env
 ```
 
-Edit `efile_app/.env` with your AWS credentials:
-
-Remove the `AWS_S3_ENDPOINT_URL` line from the copied example when using AWS; that endpoint is for LocalStack.
+Edit `efile_app/.env` with your AWS credentials. Remove the `AWS_S3_ENDPOINT_URL` line when using AWS.
 
 ```bash
 # AWS S3 configuration
@@ -169,9 +166,9 @@ AWS_S3_REGION_NAME = "your-bucket-region"
 
 LITEfile generates time-limited presigned URLs that the e-file proxy can retrieve with an ordinary HTTP GET. The signing principal needs `s3:GetObject`, but the bucket does not need public access or CORS for this server-to-server download. For an existing bucket, remove any `PublicReadGetObject` statement and confirm all four public access blocks are enabled. Check that an unsigned object URL returns 403 while a fresh presigned URL downloads the file. Do not paste presigned URLs into issue reports or logs; they grant access until they expire.
 
-## Development: dev dependencies and Ruff
+## Development dependencies and Ruff
 
-Ruff is configured in `pyproject.toml` under `[tool.ruff]`.
+Run these commands from `efile_app/`. Ruff is configured in `pyproject.toml` under `[tool.ruff]`.
 
 - __Using uv__
   - Install dev tools: 
@@ -198,38 +195,38 @@ Notes: Ruff targets Python 3.10, line length 120, and excludes Django migrations
 
 ## Testing
 
-Pytest is configured via `pyproject.toml` to use `pytest-django`.
+Pytest is configured via `pyproject.toml` to use `pytest-django`. Run these commands from `efile_app/`.
 
 - __Install dev deps__ (once):
   ```bash
   uv sync --group dev
   ```
 
-- __Run all tests__ (from project root):
+- __Run all tests__:
   ```bash
-  pytest -q
+  uv run pytest -q
   ```
 
 - __Select tests__:
   ```bash
-  pytest efile_app/efile/ -q                 # only the efile app
-  pytest -k "login and not slow" -q       # expression match
-  pytest efile_app/efile/tests/test_smoke.py::test_login_page_renders -q
+  uv run pytest efile/ -q
+  uv run pytest -k "login and not slow" -q
+  uv run pytest efile/tests/test_smoke.py::test_login_page_renders -q
   ```
 
 - __Speed tips__:
   ```bash
-  pytest --reuse-db -q            # keep the test DB between runs
-  pytest -n auto -q               # run in parallel (pytest-xdist)
+  uv run pytest --reuse-db -q            # keep the test DB between runs
+  uv run pytest -n auto -q               # run in parallel (pytest-xdist)
   ```
 
 - __Coverage__ (optional):
   ```bash
-  pytest --cov=efile_app --cov-report=term-missing
+  uv run pytest --cov=efile --cov-report=term-missing
   ```
 
 Notes:
-- `DJANGO_SETTINGS_MODULE` is set to `efile.settings` in `[tool.pytest.ini_options]`.
+- `DJANGO_SETTINGS_MODULE` is set to `efile.settings_dev` in `[tool.pytest.ini_options]`.
 - Tests are discovered under `efile_app/`. An example smoke test lives at `efile_app/efile/tests/test_smoke.py`.
 
 ## End-to-end testing (Playwright)

@@ -18,7 +18,9 @@ pip install 'awscli-local[ver1]'
 awslocal s3 ls s3://litefile-staging/efile-documents/ --recursive
 ```
 
-Also make sure that `AWS_S3_ENDPOINT_URL = "http://host.docker.internal:4566"` and `AWS_ACCOUNT_ID_ENDPOINT_MODE = "disabled"` in your env.
+The sample `efile_app/.env` points a native Django process at
+`http://127.0.0.1:4566` with dummy `test` credentials and account-ID endpoint
+routing disabled. Compose sets `http://localstack:4566` for its containers.
 
 ## Filing code search
 
@@ -66,9 +68,9 @@ which calls `inStream.readAllBytes()` inline). It also refuses any scheme other
 than `http://` or `https://` — there is no way to POST the file bytes, and no
 base64 or `data:` URI support.
 
-A LocalStack presigned URL points at `http://localstack:4566`, which only
-resolves inside the Docker network. So a hosted EFSP proxy cannot fetch your
-locally uploaded document, and fee quotes fail.
+A LocalStack presigned URL uses a local address (`127.0.0.1` for native Django
+or `localstack` inside Compose). A hosted EFSP proxy cannot fetch the document
+at either address, and fee quotes fail.
 
 By default in `efile_app/.env.example`, `EFSP_TEST_DOCUMENT_URL` points to the publicly accessible test PDF hosted in this repository:
 
@@ -76,10 +78,12 @@ By default in `efile_app/.env.example`, `EFSP_TEST_DOCUMENT_URL` points to the p
 https://raw.githubusercontent.com/SuffolkLITLab/LITEFile/main/testing/sample_test.pdf
 ```
 
-You can set `EFSP_TEST_DOCUMENT_URL` in `efile_app/.env` or your environment to any publicly readable PDF, and the app sends *that* URL to the proxy as every document's `data_url`.
+Set `EFSP_TEST_DOCUMENT_URL` in `efile_app/.env` for native Django. For Compose,
+set it in the shell or the repository-root `.env` when running Compose from the
+root. The app sends that URL to the proxy as every document's `data_url`.
 
 ```bash
-# in efile_app/.env, or the environment you run compose from
+# In the .env for the startup method above
 EFSP_TEST_DOCUMENT_URL="https://raw.githubusercontent.com/SuffolkLITLab/LITEFile/main/testing/sample_test.pdf"
 ```
 

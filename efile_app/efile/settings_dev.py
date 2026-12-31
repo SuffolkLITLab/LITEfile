@@ -1,4 +1,5 @@
 import os
+import warnings
 from pathlib import Path
 
 import dj_database_url
@@ -41,8 +42,8 @@ from efile.settings_base import MIDDLEWARE as BASE_MIDDLEWARE  # noqa: E402
 
 CROSSWALK_REVIEW_ENABLED = True
 
-# Bind DATABASES explicitly to avoid F405 and make linter aware of the symbol
-DATABASES = BASE_DATABASES
+# Keep development overrides out of the shared base settings.
+DATABASES = {**BASE_DATABASES, "default": BASE_DATABASES["default"].copy()}
 
 DEBUG = True
 SHOW_BUILD_COMMIT = True
@@ -103,11 +104,17 @@ CSRF_TRUSTED_ORIGINS = [
     "http://testserver",
 ]
 
-# If a DATABASE_URL is provided locally, prefer Postgres over SQLite
+# Older copies of .env.example selected a PostgreSQL placeholder by default.
 _DEV_DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
-if _DEV_DATABASE_URL:
-    DATABASES["default"] = dj_database_url.config(
-        default=_DEV_DATABASE_URL,
+if _DEV_DATABASE_URL == "postgresql://user:password@localhost:5432/dbname":
+    warnings.warn(
+        "Using local SQLite because DATABASE_URL matches the old example placeholder. "
+        "Clear the placeholder in efile_app/.env or your shell environment to remove this warning.",
+        stacklevel=1,
+    )
+elif _DEV_DATABASE_URL:
+    DATABASES["default"] = dj_database_url.parse(
+        _DEV_DATABASE_URL,
         conn_max_age=0,  # no pooling for dev; immediate close on request end
         ssl_require=False,
     )

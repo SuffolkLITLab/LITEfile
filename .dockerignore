@@ -15,8 +15,11 @@ __pycache__/
 **/.venv/
 .venv*/
 **/.venv*/
+# Keep local credentials out of the image, including efile_app/.env.
 .env
 .env.*
+**/.env
+**/.env.*
 
 # Build artifacts
 build/

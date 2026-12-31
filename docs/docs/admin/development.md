@@ -13,34 +13,52 @@ This guide covers running LITEfile locally, running test suites (Pytest and Play
 
 ## 1. Local setup with Astral `uv`
 
-1. **Install uv** (if not already installed):
-   ```bash
-   curl -LsSf https://astral.sh/uv/install.sh | sh
-   ```
+LITEfile requires Python 3.12 or newer and Astral `uv`. Use Python 3.12 for a
+fresh install so the locked ONNX Runtime dependency has a matching wheel.
+On macOS, install uv with `brew install uv`. To install Python 3.12 through
+uv, run `uv python install 3.12`.
 
-2. **Sync dependencies**:
-   ```bash
-   uv sync --group dev
-   ```
+From the repository root, start Django and verify that the sign-in page loads:
 
-3. **Initialize the SQLite database**:
-   ```bash
-   cd efile_app
-   uv run python manage.py migrate --run-syncdb
-   ```
+```bash
+UV_PYTHON=3.12 ./run_all.sh --no-docker --no-worker --no-code-index
+```
 
-4. **Start the development server**:
-   ```bash
-   uv run python manage.py runserver
-   ```
-   Open `http://127.0.0.1:8000` in your browser.
+Open `http://127.0.0.1:8000/choose-jurisdiction`, select a state, and open its
+sign-in page. You can also make a direct `GET` to a state page such as
+`http://127.0.0.1:8000/jurisdiction/illinois/login/` and expect HTTP 200.
+Opening the page requires no external credentials. Submitting the sign-in
+form contacts the configured court service.
 
-5. **Start the document extraction worker in a second terminal**:
-   ```bash
-   cd efile_app
-   uv run python manage.py process_document_extractions
-   ```
-   Uploads complete in the web process. This worker analyzes queued lead PDFs in the background.
+To start manually, change to `efile_app/` from the repository root. Run all
+`uv sync`, `uv run`, and Django commands below from that directory:
+
+```bash
+cd efile_app
+test -f .env || cp -n .env.example .env
+uv sync --python 3.12 --locked --group dev
+uv run python manage.py migrate --noinput
+uv run python manage.py runserver 127.0.0.1:8000
+```
+
+The sample's blank `DATABASE_URL` selects `efile_app/db.sqlite3`. If your copy
+has the old PostgreSQL placeholder, development settings warn and use SQLite.
+Clear the placeholder to dismiss the warning. Keep any database URL you set
+for a database you use. Exported settings take precedence over `efile_app/.env`.
+
+For local document uploads, start LocalStack through Docker. The native app
+uses `http://127.0.0.1:4566` and dummy `test` credentials. Compose injects a
+container SQLite path and `http://localstack:4566` into its app containers.
+Run Compose from the repository root and set its interpolation variables
+(such as `EFSP_TEST_DOCUMENT_URL`) in the shell or the root `.env`. Django
+reads `efile_app/.env` for app settings that the container environment omits.
+
+For court integration, use the test proxy's `SUFFOLK_EFILE_API_KEY` and a Tyler
+test account. Supply `TESTS_TYLER_USERNAME` and `TESTS_TYLER_PASSWORD` for live
+integration tests. To build the code index in its default mode, configure a
+read-only `EFSP_CODES_DATABASE_URL` for the test proxy. Extraction and document
+conversion use credentials for their configured providers when needed. Use AWS
+credentials for uploads to AWS S3.
 
 ---
 
@@ -48,14 +66,14 @@ This guide covers running LITEfile locally, running test suites (Pytest and Play
 
 ### Pytest (unit & integration tests)
 ```bash
-# Run all unit tests
-pytest -q
+# Run the sign-in smoke test without external services
+uv run pytest -q efile/tests/test_smoke.py
 
 # Run efile app tests only
-pytest efile_app/efile/ -q
+uv run pytest efile/ -q
 
 # Run with test coverage report
-pytest --cov=efile_app --cov-report=term-missing
+uv run pytest --cov=efile --cov-report=term-missing
 ```
 
 ### Playwright (end-to-end filing matrix tests)
