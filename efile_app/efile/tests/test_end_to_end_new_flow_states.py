@@ -129,7 +129,7 @@ def test_complete_new_filing_flow_by_jurisdiction(
 
     monkeypatch.setattr(
         "efile.services.document_choices.filing_choices",
-        lambda draft, *, token=None: [{"value": filing_type_code, "text": filing_type_name}],
+        lambda draft: [{"value": filing_type_code, "text": filing_type_name}],
     )
 
     # 0. Create user and draft

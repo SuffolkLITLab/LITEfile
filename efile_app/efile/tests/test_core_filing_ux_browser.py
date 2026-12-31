@@ -82,7 +82,7 @@ def test_existing_case_browser_matrix(live_server, django_user_model, tmp_path):
 
     choices = [{"value": "motion", "text": "Motion"}, {"value": "answer", "text": "Answer"}]
     with (
-        patch("efile.api.suffolk_api_views.requests") as court_api,
+        patch("efile.services.docket_lookup.requests") as court_api,
         patch("efile.views.extraction_review.cached_account_profile", return_value={}),
         patch("efile.services.people.get_party_types", return_value=[]),
         patch(
