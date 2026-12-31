@@ -423,6 +423,8 @@ def _extraction_review(request, jurisdiction, draft, *, choices=None, choices_er
                 write_case_data(draft, {}, current_step=next_step.key)
                 return redirect(get_step_url(next_step.key, jurisdiction))
 
+    if draft.masked_case_fields:
+        guesses = {**guesses, **{key.replace("_", " "): "CONFIDENTIAL" for key in draft.masked_case_fields}}
     classification = extraction.classification if extraction is not None else {}
 
     def classified(level, key):
@@ -513,6 +515,8 @@ def _extraction_review(request, jurisdiction, draft, *, choices=None, choices_er
         chosen_existing_case = request.POST.get("existing_case", "")
         docket_number = request.POST.get("docket_number", "")
         extraction_context["existing_case"] = chosen_existing_case
+    for field in draft.masked_case_fields:
+        extraction_context[f"{field}_name"] = extraction_context[f"{field}_code"] = "CONFIDENTIAL"
     # Against the answer on screen, which after a refused POST is the one
     # submitted rather than the one saved.
     path_conflict = filing_path_conflict(

@@ -210,7 +210,9 @@ def handoff_claim(request, token):
 def _owned(request, draft_id):
     if not request.user.is_authenticated:
         raise HandoffError("Sign in to open this draft.", status=401)
-    return get_object_or_404(FilingDraft, pk=draft_id, user=request.user, deletion_pending=False)
+    draft = get_object_or_404(FilingDraft, pk=draft_id, user=request.user, deletion_pending=False)
+    draft.mask_case_names()
+    return draft
 
 
 def _issue_links(draft):
@@ -287,7 +289,7 @@ def handoff_review(request, draft_id):
     imported_choices = [
         {
             "label": label,
-            "hint": hint,
+            "hint": "" if facet in draft.masked_case_fields else hint,
             "value": (getattr(draft, f"{facet}_name") or code) if (code := getattr(draft, f"{facet}_code")) else "",
         }
         for facet, label, hint in (

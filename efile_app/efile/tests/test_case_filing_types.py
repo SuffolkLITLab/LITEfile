@@ -190,7 +190,9 @@ def test_masked_case_uses_same_authenticated_choices_for_display_and_save(masked
     payload = {"documents": [selection], "main_document_id": doc.pk, "case_fingerprint": case_fingerprint(draft)}
     url = reverse("organize_documents", kwargs=query)
     with (
-        patch("efile.services.case_filing_types.requests.get", side_effect=[search, response] * 3) as get,
+        patch(
+            "efile.services.case_filing_types.requests.get", side_effect=[search, response, response, response]
+        ) as get,
         patch("efile.views.organize_documents.validate_services", return_value=[]),
     ):
         choices = client.get(reverse("case_filing_types", kwargs=query), {"case_tracking_id": "other"})
@@ -209,14 +211,15 @@ def test_masked_case_uses_same_authenticated_choices_for_display_and_save(masked
     assert doc.filing_requires_amount_in_controversy is required
     draft.refresh_from_db()
     assert draft.case_category_code == draft.case_type_code == "CONFIDENTIAL"
-    assert get.call_count == 6
-    for call in get.call_args_list[::2]:
-        assert call.args[0].endswith("/jurisdictions/illinois/cases/courts/court/cases")
-        assert call.kwargs["params"] == {"docket_number": "number"}
-        assert call.kwargs["headers"]["tyler-token-illinois"] == "token"
-        assert call.kwargs["headers"]["X-API-Key"] == "test-key"
-        assert call.kwargs["allow_redirects"] is False
-    for call in get.call_args_list[1::2]:
+    assert draft.existing_case_snapshot["verified_codes"] == ["100", "200"]
+    assert get.call_count == 4
+    call = get.call_args_list[0]
+    assert call.args[0].endswith("/jurisdictions/illinois/cases/courts/court/cases")
+    assert call.kwargs["params"] == {"docket_number": "number"}
+    assert call.kwargs["headers"]["tyler-token-illinois"] == "token"
+    assert call.kwargs["headers"]["X-API-Key"] == "test-key"
+    assert call.kwargs["allow_redirects"] is False
+    for call in get.call_args_list[1:]:
         assert call.args[0].endswith("/jurisdictions/illinois/codes/courts/court/filing_types/")
         assert call.kwargs["params"] == {"initial": "false", "category_id": "100", "type_id": "200"}
         assert "headers" not in call.kwargs
@@ -294,6 +297,7 @@ def test_masked_case_uses_configured_jurisdiction_and_preserves_leading_zeros(ma
     draft.case_category_code = "001"
     draft.case_type_code = "**SECURED**"
     draft.existing_case_snapshot = loaded_case_snapshot(draft)
+    draft.save()
     record = {
         "caseDocketID": "Num-ber",
         "caseTrackingID": draft.previous_case_id,
@@ -329,6 +333,8 @@ def test_recheck_accepts_the_same_case_as_docket_search(masked_case, search_case
         del search_case["caseDocketID"]
     elif variant == "lineage":
         draft.existing_case_snapshot["court_local_case_id"] = search_case["caseTrackingID"] = "local"
+
+    draft.save()
 
     def lookup(url, *, params, **kwargs):
         if url.endswith("/cases"):
@@ -372,18 +378,19 @@ def test_waiver_checklist_payment_and_confirmation_agree(client, masked_case, se
         {"code": "motion", "name": "Motion"},
     ]
     with (
-        patch("requests.get", side_effect=[court_response([search_case]), court_response(catalog)] * 5) as get,
+        patch("requests.get", side_effect=[court_response([search_case])] + [court_response(catalog)] * 5) as get,
         patch("efile.views.waiver_documents.waiver_document_choices", return_value=([], {})),
     ):
         response = client.get(endpoint(draft))
         assert "no-store" in response["Cache-Control"]
         assert response.json()["filing_types"] == [{"code": "correct", "name": "Fee waiver"}]
         selected = response.json()["selected"]
+        draft.refresh_from_db(fields=["existing_case_snapshot"])
         assert filing_type_for_item(draft, "fee_waiver", token="token") == (selected, "Fee waiver")
         assert filing_type_for_item(draft, "motion", token="token") == ("motion", "Motion")
         assert client.post(checks(draft), confirm(doc, filing_type=selected)).status_code == 200
         assert estimate_fees(draft, token="token")["rows"][0]["amount"] == "~$15.00"
-    for call in get.call_args_list[1::2]:
+    for call in get.call_args_list[1:]:
         assert call.kwargs["params"]["type_id"] == "200"
 
 
@@ -448,7 +455,7 @@ def test_masked_party_roles_and_corrections_use_the_same_verified_type(masked_ca
     with (
         patch(
             "requests.get",
-            side_effect=[court_response([search_case]), court_response([{"code": "motion", "name": "Motion"}])],
+            side_effect=[court_response([{"code": "motion", "name": "Motion"}])],
         ) as get,
         patch("efile.services.efsp_payload._EfspLookups.get", return_value=[]) as lookup,
     ):
@@ -548,3 +555,137 @@ def test_stale_case_can_render_navigation_but_cannot_offer_party_roles(confirmed
         with pytest.raises(ValueError, match="Confirm the court case again"):
             get_party_types(confirmed_case, token="token")
     get.assert_not_called()
+
+
+@pytest.mark.parametrize("visible_category", [True, False])
+def test_search_keeps_ids_server_side_and_confirmation_masks_only_hidden_fields(
+    client, masked_case, search_case, visible_category
+):
+    from django.utils import timezone
+
+    from efile.services.drafts import draft_snapshot, read_case_data
+
+    draft = masked_case
+    draft.existing_case_snapshot = {}
+    draft.save()
+    search_case["caseCategoryText"] = "001531"
+    search_case["rest"][1]["value"]["caseTypeText"] = "000891"
+    with patch("requests.get", return_value=court_response([search_case])) as get:
+        lookup = client.get(
+            "/api/suffolk/lookup-case/",
+            {"jurisdiction": draft.jurisdiction, "court": "court", "caseNumber": "number"},
+        )
+    get.assert_called_once()
+    assert lookup.json()["success"]
+    assert b"001531" not in lookup.content and b"000891" not in lookup.content
+    response = client.post(
+        reverse("case_lookup", args=[draft.jurisdiction]),
+        {
+            "court": "court",
+            "case_tracking_id": "case",
+            "case_docket_id": "number",
+            "case_type_name": "Private name",
+            "case_type_code": "999",
+            "verified_codes": ["998", "999"],
+        },
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    snapshot = loaded_case_snapshot(draft, confirmed=False)
+    snapshot.update(jurisdiction=draft.jurisdiction, retrieved_at=timezone.now().isoformat())
+    if visible_category:
+        snapshot["case_category_code"] = "001531"
+    url = reverse("case_confirmation", args=[draft.jurisdiction])
+    with (
+        patch("efile.services.existing_cases.fetch_case", return_value=snapshot),
+        patch("requests.get", return_value=court_response({"name": "Visible category"})) as names,
+    ):
+        preview = client.get(url)
+        assert preview.status_code == 200
+        assert b"CONFIDENTIAL" in preview.content
+        assert b"Private name" not in preview.content and b"000891" not in preview.content
+        assert (b"Visible category" in preview.content) is visible_category
+        assert names.call_count == int(visible_category)
+        assert client.post(url, {"confirmed": "yes"}).status_code == 302
+
+    draft.refresh_from_db()
+    assert "case_search" not in client.session
+    assert draft.existing_case_snapshot["verified_codes"] == ["001531", "000891"]
+    assert draft.case_type_code == draft.case_type_name == "CONFIDENTIAL"
+    assert draft.case_category_name == ("Visible category" if visible_category else "CONFIDENTIAL")
+    for public in (draft_snapshot(draft), read_case_data(draft)):
+        assert public is not None
+        assert "000891" not in str(public) and "verified_codes" not in public
+    with patch(
+        "requests.get", return_value=court_response([{"code": "1", "name": "Motion", "casetypeid": "000891"}])
+    ) as get:
+        choices = client.get(reverse("case_filing_types", args=[draft.jurisdiction]))
+    get.assert_called_once()
+    assert get.call_args.kwargs["params"] == {"initial": "false", "category_id": "001531", "type_id": "000891"}
+    assert choices.status_code == 200 and b"000891" not in choices.content
+
+
+def test_submit_rechecks_saved_ids_before_claiming_the_filing(client, masked_case, search_case):
+    masked_case.existing_case_snapshot["verified_codes"] = ["100", "201"]
+    masked_case.save()
+    with (
+        patch("requests.get", return_value=court_response([search_case])) as get,
+        patch("efile.views.submission._claim_for_submission") as claim,
+    ):
+        submit = client.post(reverse("submit_final_filing"), {}, content_type="application/json")
+    assert submit.status_code == 412
+    get.assert_called_once()
+    assert get.call_args.args[0].endswith("/cases")
+    claim.assert_not_called()
+    masked_case.refresh_from_db()
+    assert masked_case.existing_case_snapshot["verified_codes"] == ["100", "201"]
+
+
+def test_older_draft_cannot_reveal_a_search_name_or_cache_another_cases_ids(client, masked_case, search_case):
+    masked_case.case_type_name = "Private search name"
+    masked_case.save()
+    preview = client.get(reverse("case_confirmation", args=[masked_case.jurisdiction]))
+    assert preview.status_code == 200 and b"Private search name" not in preview.content
+    assert b"CONFIDENTIAL" in preview.content
+
+    def changed_case(*args, **kwargs):
+        FilingDraft.objects.filter(pk=masked_case.pk).update(previous_case_id="other", existing_case_snapshot={})
+        return court_response([search_case])
+
+    with patch("requests.get", side_effect=changed_case) as get:
+        result = client.get(reverse("case_filing_types", args=[masked_case.jurisdiction]))
+    assert result.status_code == 409
+    get.assert_called_once()
+    masked_case.refresh_from_db()
+    assert not masked_case.existing_case_snapshot
+
+
+@pytest.mark.parametrize("mismatch", ["tracking_id", "court", "docket_number", "jurisdiction", "source_environment"])
+def test_another_tabs_search_cannot_supply_private_codes(masked_case, mismatch):
+    from efile.services.existing_cases import load_case
+
+    snapshot = loaded_case_snapshot(masked_case, confirmed=False)
+    snapshot["jurisdiction"] = masked_case.jurisdiction
+    search = {**snapshot, "verified_codes": ["100", "200"], mismatch: "other"}
+    with patch("efile.services.existing_cases.fetch_case", return_value=snapshot):
+        load_case(masked_case, "token", search=search)
+    assert "verified_codes" not in masked_case.existing_case_snapshot
+
+
+def test_fee_receipt_keeps_amounts_and_omits_hidden_classification(client, masked_case):
+    from efile.tests.test_fee_quotes import FEES_URL, FakeResponse, efsp_fee_response
+
+    receipt = efsp_fee_response("9.00", ("Court fee", "9.00"))
+    response = {**receipt, "caseCategoryName": "Private name", "caseTypeCode": "000891"}
+    with (
+        patch("efile.api.filing_views.prepare_efile_payload"),
+        patch("efile.api.filing_views.validate_filing_payment"),
+        patch("requests.post", return_value=FakeResponse(200, response)),
+    ):
+        result = client.post(
+            FEES_URL,
+            {"efile_data": {"al_court_bundle": []}, "payment_account_id": "pay-123"},
+            content_type="application/json",
+        )
+    assert result.status_code == 200
+    assert result.json()["api_response"] == receipt

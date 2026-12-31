@@ -444,6 +444,25 @@ class FilingDraft(models.Model):
     def __str__(self):
         return f"{self.get_status_display()} filing draft #{self.pk} ({self.jurisdiction})"
 
+    CASE_MASKS = {"CONFIDENTIAL", "SEALED", "**SECURED**"}
+
+    @property
+    def masked_case_fields(self):
+        if self.existing_case != ExistingCase.EXISTING:
+            return ()
+        return tuple(
+            field
+            for field in ("case_category", "case_type")
+            if str(self.existing_case_snapshot.get(f"{field}_code", getattr(self, f"{field}_code"))).upper()
+            in self.CASE_MASKS
+        )
+
+    def mask_case_names(self):
+        # Older drafts may still carry names from search even after the
+        # court replaced the corresponding IDs with CONFIDENTIAL.
+        for field in self.masked_case_fields:
+            setattr(self, f"{field}_name", "CONFIDENTIAL")
+
     @property
     def is_filing_into_found_case(self):
         """Whether the case number and title are the court's, for a case it found.

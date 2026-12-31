@@ -257,6 +257,7 @@ def _quote_payment(request, data, efile_data, jurisdiction_id, court_id, draft, 
         # Kept on the draft with what it was priced on, so Review shows
         # it only while it still describes the filing. A quote for a
         # version of the filing that has since changed is not kept.
+        masked = draft and draft.masked_case_fields
         quote = quote_from_efsp_response(response_data)
         recorded = False
         if draft is not None and quote is not None and priced_current_draft:
@@ -268,6 +269,23 @@ def _quote_payment(request, data, efile_data, jurisdiction_id, court_id, draft, 
                 payment_account_id=account_id,
                 inputs_token=inputs_token,
                 calculation_id=operation.id,
+            )
+        if masked:
+            # Return only the fee receipt. The proxy can echo case metadata.
+            response_data = (
+                {
+                    "feesCalculationAmount": {"value": quote[0]},
+                    "allowanceCharge": [
+                        {
+                            "chargeIndicator": {"value": True},
+                            "allowanceChargeReason": {"value": row["label"]},
+                            "amount": {"value": row["amount"]},
+                        }
+                        for row in quote[1]
+                    ],
+                }
+                if quote
+                else {}
             )
         return JsonResponse(
             {
@@ -284,7 +302,17 @@ def _quote_payment(request, data, efile_data, jurisdiction_id, court_id, draft, 
     else:
         logger.warning("EFSP fee request failed status=%s", response.status_code)
         error_message = describe_efsp_error(response, payload=efile_data)
-
+        if draft and draft.masked_case_fields:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "The court could not calculate fees. Check your filing choices and try again.",
+                    "error_actions": error_actions(
+                        draft, efile_data, efsp_error_problems(response), message=error_message
+                    ),
+                },
+                status=response.status_code,
+            )
         return JsonResponse(
             {
                 "success": False,

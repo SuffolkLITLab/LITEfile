@@ -64,7 +64,7 @@ def test_existing_case_browser_matrix(live_server, django_user_model, tmp_path):
         )
     )
 
-    def load_case(draft, _token):
+    def load_case(draft, _token, **kwargs):
         draft.existing_case_snapshot = loaded_case_snapshot(draft, confirmed=False)
         draft.save()
 

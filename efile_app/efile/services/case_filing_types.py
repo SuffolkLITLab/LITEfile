@@ -7,6 +7,7 @@ from urllib.parse import quote
 import requests
 from django.conf import settings
 
+from efile.models import FilingDraft
 from efile.services.docket_lookup import DocketLoginRequired, lookup_docket_records
 from efile.services.existing_cases import field, import_ready, needs_case_lookup, numeric_case_code, text, unwrap
 from efile.utils.efsp_security import validated_code, validated_jurisdiction
@@ -24,23 +25,21 @@ def case_fingerprint(draft):
                 draft.previous_case_id,
                 draft.case_category_code,
                 draft.case_type_code,
-                draft.existing_case_snapshot,
+                # Filling in an older snapshot's private IDs does not change the case.
+                {k: v for k, v in draft.existing_case_snapshot.items() if k != "verified_codes"},
             ],
             sort_keys=True,
         ).encode()
     ).hexdigest()
 
 
-def _record_codes(record, draft):
+def _record_codes(record, court, tracking_ids):
     case = unwrap(record)
     if not isinstance(case, dict):
         raise ValueError
     tracking_id = text(case.get("caseTrackingID"))
     # A verified lineage may use a different local ID in case detail.
-    if not tracking_id or tracking_id not in (
-        draft.previous_case_id,
-        draft.existing_case_snapshot.get("court_local_case_id"),
-    ):
+    if not tracking_id or tracking_id not in tracking_ids:
         raise ValueError
     rest = case.get("rest")
     if rest is None:
@@ -52,20 +51,24 @@ def _record_codes(record, draft):
     courts = {field(part.get("caseCourt"), "identificationID") for part in parts} - {""}
     types = {text(part.get("caseTypeText")) for part in parts} - {""}
     categories = {text(part.get("caseCategoryText")) for part in parts} - {""}
-    if courts != {draft.court_code} or len(types) != 1 or len(categories) != 1:
+    if courts != {court} or len(types) != 1 or len(categories) != 1:
         raise ValueError
-    codes = categories.pop(), types.pop()
-    for code, confirmed in zip(codes, (draft.case_category_code, draft.case_type_code), strict=True):
-        if not numeric_case_code(code) or (numeric_case_code(confirmed) and confirmed != code):
-            raise ValueError
-    return codes
+    return categories.pop(), types.pop()
+
+
+def search_codes(records, court, *tracking_ids):
+    codes = {_record_codes(record, court, tracking_ids) for record in records}
+    if len(codes) != 1:
+        raise ValueError
+    pair = codes.pop()
+    if not all(map(numeric_case_code, pair)):
+        raise ValueError
+    return pair
 
 
 def _search_case_codes(draft, token):
     # Case detail may mask either code. Reuse the original search rules, then
     # verify the confirmed identity and require matching rows to agree.
-    if not token:
-        raise DocketLoginRequired()
     state = validated_jurisdiction(draft.jurisdiction)
     court = quote(validated_code(draft.court_code), safe="")
     if not draft.previous_case_id or not draft.docket_number:
@@ -76,14 +79,13 @@ def _search_case_codes(draft, token):
         draft.docket_number,
         state,
     )
-    codes = {_record_codes(record, draft) for record in records}
-    if len(codes) != 1:
-        raise ValueError
-    return codes.pop()
+    return search_codes(
+        records, draft.court_code, draft.previous_case_id, draft.existing_case_snapshot.get("court_local_case_id")
+    )
 
 
-def verified_case_codes(draft, token):
-    """Resolve the court's classification for this request only."""
+def verified_case_codes(draft, token, *, recheck=False):
+    """Use IDs from the authenticated search. Check them again before filing."""
     if draft.existing_case != "existing" or not import_ready(draft):
         raise ValueError("Find and confirm your court case before choosing a type of document (filing code).")
     snapshot = draft.existing_case_snapshot
@@ -94,12 +96,47 @@ def verified_case_codes(draft, token):
     category, case_type = draft.case_category_code, draft.case_type_code
     if not needs_case_lookup(draft):
         return category, case_type
+    if not token:
+        raise DocketLoginRequired()
+    saved = snapshot.get("verified_codes")
     try:
-        return _search_case_codes(draft, token)
+        if saved is not None and (not isinstance(saved, list) or len(saved) != 2):
+            raise ValueError
+        codes = tuple(saved) if saved else _search_case_codes(draft, token)
+        if not all(map(numeric_case_code, codes)):
+            raise ValueError
+        for code, confirmed in zip(codes, (category, case_type), strict=True):
+            if numeric_case_code(confirmed) and confirmed != code:
+                raise ValueError
+        changed = saved and recheck and _search_case_codes(draft, token) != codes
     except DocketLoginRequired:
         raise
     except (requests.RequestException, ValueError) as exc:
         raise ValueError("We could not check this case's filing codes. Try again.") from exc
+
+    if changed:
+        raise ValueError("The court changed your case information. Find and confirm the case again.")
+    if not saved:
+        # Plans and older drafts may have skipped the original search. Never
+        # attach its response to a different case selected in another tab.
+        updated = {**snapshot, "verified_codes": list(codes)}
+        unchanged = FilingDraft.objects.filter(
+            pk=draft.pk,
+            user_id=draft.user_id,
+            existing_case=draft.existing_case,
+            status=FilingDraft.Status.DRAFT,
+            jurisdiction=draft.jurisdiction,
+            previous_case_id=draft.previous_case_id,
+            court_code=draft.court_code,
+            docket_number=draft.docket_number,
+            case_category_code=category,
+            case_type_code=case_type,
+        )
+        if not unchanged.filter(existing_case_snapshot=snapshot).update(existing_case_snapshot=updated):
+            if not unchanged.filter(existing_case_snapshot=updated).exists():
+                raise ValueError("Your case details changed. Confirm the court case again.")
+        draft.existing_case_snapshot = updated
+    return codes
 
 
 def _case_options(draft, category, case_type):

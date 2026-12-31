@@ -269,6 +269,9 @@ def normalize_case(raw, *, court, tracking_id, party_types, docket_number=""):
         "case_category_code": text(case.get("caseCategoryText")),
         "case_type_code": text(augmentation.get("caseTypeText")),
     }
+    for key in ("case_category_code", "case_type_code"):
+        if case_fields[key].upper() in FilingDraft.CASE_MASKS:
+            case_fields[key] = "CONFIDENTIAL"
     for key, value in case_fields.items():
         if len(value) > FilingDraft._meta.get_field(key).max_length:
             raise CaseImportError(
@@ -407,6 +410,7 @@ def _apply_locked(current, snapshot):
         keep.append(party.pk)
     current.parties.filter(source="court").exclude(pk__in=keep).delete()
     current.existing_case_snapshot = snapshot
+    current.mask_case_names()
     for key in SNAPSHOT_CASE_FIELDS:
         setattr(current, key, snapshot[key])
     if fee_inputs_token(current) != previous_fee_inputs:
@@ -446,15 +450,53 @@ def reusable_snapshot(draft):
     return timezone.now() - retrieved_at < SNAPSHOT_REUSE_WINDOW
 
 
-def load_case(draft, token):
+def _preview_classification(snapshot, search):
+    fields = ("case_category", "case_type")
+    codes = [snapshot[f"{key}_code"] for key in fields]
+    matched = (
+        search
+        and all(
+            search[key] == snapshot.get(key) for key in ("source_environment", "jurisdiction", "court", "tracking_id")
+        )
+        and docket_key(search["docket_number"]) == docket_key(snapshot["docket_number"])
+    )
+    if matched and not all(map(numeric_case_code, codes)):
+        pair = search["verified_codes"]
+        if all(not numeric_case_code(code) or code == found for code, found in zip(codes, pair, strict=True)):
+            snapshot["verified_codes"] = pair
+
+    # Ask for display names only for fields the court actually released.
+    names = {}
+    court = quote(snapshot["court"], safe="")
+    for key, endpoint, code in zip(fields, ("categories", "case_types"), codes, strict=True):
+        name = code
+        if numeric_case_code(code):
+            if not matched:
+                continue
+            url = f"{settings.EFSP_URL}/jurisdictions/{snapshot['jurisdiction']}/codes/courts/{court}/{endpoint}/{code}"
+            try:
+                result = requests.get(url, timeout=10)
+                row = result.json() if result.ok else None
+                if isinstance(row, dict) and isinstance(row.get("name"), str):
+                    name = row["name"] or code
+            except (ValueError, requests.RequestException):
+                pass
+        names[f"{key}_name"] = name
+    return names
+
+
+def load_case(draft, token, *, search=None):
     """Fetch the court's case and store it as an unconfirmed preview."""
 
     try:
         snapshot = fetch_case(draft, token)
+        names = _preview_classification(snapshot, search)
         with transaction.atomic():
             current = _lock_case(draft, snapshot["court"], snapshot["tracking_id"])
             current.existing_case_snapshot = snapshot
-            current.save(update_fields=["existing_case_snapshot", "updated_at"])
+            for key, name in names.items():
+                setattr(current, key, name)
+            current.save(update_fields=["existing_case_snapshot", *names, "updated_at"])
         draft.refresh_from_db()
     except CaseImportError:
         try:

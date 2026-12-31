@@ -77,6 +77,11 @@ def fee_inputs(draft: FilingDraft, *, payment_account_id: str | None = None) -> 
         "court": draft.court_code,
         "case_category": draft.case_category_code,
         "case_type": draft.case_type_code,
+        **(
+            {"verified_codes": draft.existing_case_snapshot["verified_codes"]}
+            if "verified_codes" in draft.existing_case_snapshot
+            else {}
+        ),
         "existing_case": draft.existing_case,
         "previous_case_id": draft.previous_case_id,
         "amount_in_controversy": draft.amount_in_controversy,

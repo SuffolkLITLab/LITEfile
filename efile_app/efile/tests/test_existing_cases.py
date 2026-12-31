@@ -846,7 +846,7 @@ def test_identified_party_with_incomplete_name_can_confirm_and_prepare_fees(impo
 
 
 @pytest.mark.django_db
-def test_outgoing_case_uses_verified_numeric_ids_without_changing_the_draft(imported, monkeypatch):
+def test_outgoing_case_saves_verified_numeric_ids_only_in_the_snapshot(imported, monkeypatch):
     from unittest.mock import Mock
 
     snapshot = {**imported.existing_case_snapshot, "case_category_code": "Civil", "case_type_code": "CONFIDENTIAL"}
@@ -867,4 +867,5 @@ def test_outgoing_case_uses_verified_numeric_ids_without_changing_the_draft(impo
     reconcile_case_parties(payload, imported, imported.jurisdiction, imported.court_code, token="token")
     assert (payload["efile_case_category"], payload["efile_case_type"]) == ("06198", "310346")
     imported.refresh_from_db()
-    assert imported.existing_case_snapshot == snapshot
+    assert imported.existing_case_snapshot == {**snapshot, "verified_codes": ["06198", "310346"]}
+    assert imported.case_type_code == "CONFIDENTIAL"

@@ -48,8 +48,11 @@ def get_active_draft(
         drafts = drafts.filter(jurisdiction=jurisdiction)
     drafts = drafts.order_by("-updated_at")
     if draft_id is not None:
-        return drafts.filter(pk=draft_id).first()
-    return drafts.first()
+        drafts = drafts.filter(pk=draft_id)
+    draft = drafts.first()
+    if draft:
+        draft.mask_case_names()
+    return draft
 
 
 @transaction.atomic
@@ -238,6 +241,8 @@ def write_case_data(
             if getattr(draft, field) != snapshot[field]:
                 setattr(draft, field, snapshot[field])
                 update_fields.append(field)
+
+        draft.mask_case_names()
 
     if "optional_services" in data:
         services = data.get("optional_services") or []

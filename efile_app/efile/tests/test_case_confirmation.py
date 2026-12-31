@@ -62,7 +62,8 @@ def test_case_lookup_result_is_persisted_on_the_draft(client, django_user_model)
     assert draft.previous_case_id == "tracking-123"
     assert draft.docket_number == "2025MR000123"
     assert draft.case_title == "Ada Lovelace v. Example LLC"
-    assert draft.case_type_name == "Name Change"
+    # The browser cannot supply the classification or override a mask.
+    assert not draft.case_type_name and not draft.case_type_code
 
 
 @pytest.mark.django_db
@@ -83,7 +84,7 @@ def test_case_confirmation_accepts_case_and_converges_on_checklist(client, djang
     draft.save()
     monkeypatch.setattr(
         "efile.views.case_confirmation.load_case",
-        lambda draft, token: apply_case(draft, {**snapshot, "confirmed": False}),
+        lambda draft, token, **kwargs: apply_case(draft, {**snapshot, "confirmed": False}),
     )
 
     response = client.post(

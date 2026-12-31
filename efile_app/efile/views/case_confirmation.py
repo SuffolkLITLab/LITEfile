@@ -58,7 +58,9 @@ def case_confirmation(request, jurisdiction):
         retrying = confirming and draft.existing_case_snapshot.get("status") != "loaded"
         if not import_ready(draft) and (retrying or not reusable_snapshot(draft)):
             try:
-                load_case(draft, get_tyler_token(request, jurisdiction))
+                load_case(
+                    draft, get_tyler_token(request, jurisdiction), search=request.session.pop("case_search", None)
+                )
             except CaseImportError as error:
                 import_error = str(error)
         if draft.existing_case_snapshot.get("status") == "partial":

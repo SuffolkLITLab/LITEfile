@@ -12,6 +12,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 from requests.exceptions import RequestException
 
+from efile.services.case_filing_types import search_codes
 from efile.services.docket_lookup import DocketLoginRequired, DocketLookupError, lookup_docket_records
 from efile.services.existing_cases import numeric_case_code, text, unwrap
 from efile.utils.case_data_utils import get_case_data, update_case_data
@@ -96,6 +97,7 @@ def lookup_case(request):
                 state,
             )
 
+        request.session.pop("case_search", None)
         api_data, alternate_format = lookup_docket_records(api_url, headers, case_number, state)
 
         case_info = {}
@@ -106,24 +108,22 @@ def lookup_case(request):
                 "caseTitle": text(case.get("caseTitleText")),
                 "caseDocketID": text(case.get("caseDocketID")) or case_number,
             }
-            # These names are for display. Only a court-supplied numeric ID
-            # can be used to look up a category or type.
-            case_type = text(case.get("caseTypeText"))
-            for part in map(unwrap, case.get("rest") or []):
-                if isinstance(part, dict) and (value := text(part.get("caseTypeText"))):
-                    case_type = value
-                    break
-            for field, endpoint, code in (
-                ("caseCategory", "categories", text(case.get("caseCategoryText"))),
-                ("caseType", "case_types", case_type),
-            ):
-                if not numeric_case_code(code):
-                    continue
-                case_info[field + "Code"] = code
-                url = f"{settings.EFSP_URL}/jurisdictions/{state}/codes/courts/{court}/{endpoint}/{code}"
-                result = requests.get(url, timeout=30)
-                if result.ok:
-                    case_info[field + "Name"] = result.json().get("name", "")
+            # Detail can mask fields that search discloses. Keep the pair in
+            # the server session until the court confirms this case's identity.
+            try:
+                codes = search_codes(api_data, court, case_info["caseTrackingID"])
+            except ValueError:
+                # An incomplete classification can still identify a case.
+                codes = None
+            if codes:
+                request.session["case_search"] = {
+                    "source_environment": settings.EFSP_URL,
+                    "jurisdiction": state,
+                    "court": court,
+                    "tracking_id": case_info["caseTrackingID"],
+                    "docket_number": case_info["caseDocketID"],
+                    "verified_codes": list(codes),
+                }
         success = bool(case_info.get("caseTrackingID"))
 
         response = JsonResponse(
