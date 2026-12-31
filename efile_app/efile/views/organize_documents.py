@@ -172,7 +172,12 @@ def _save_locked_document_details(
                 raise ValueError(
                     "This type of document is not available for your confirmed case. Choose another type of document."
                 )
-            item = {**item, "filing_type_name": permitted[filing_type]["text"]}
+            choice = permitted[filing_type]
+            item = {
+                **item,
+                "filing_type_name": choice["text"],
+                "requires_amount_in_controversy": str(choice.get("amountincontroversy", "")).lower() == "required",
+            }
         if not document_type:
             if document_types_by_filing_type[filing_type]:
                 raise ValueError(f"Choose a confidentiality setting for {document.name}.")

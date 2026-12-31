@@ -157,13 +157,22 @@ def masked_case(confirmed_case, client, settings):
     return draft
 
 
-def test_masked_case_uses_same_authenticated_choices_for_display_and_save(masked_case, client):
+@pytest.mark.parametrize("required", [True, False])
+def test_masked_case_uses_same_authenticated_choices_for_display_and_save(masked_case, client, required):
     draft = masked_case
     doc = draft.documents.get()
     query = {"jurisdiction": "illinois"}
     response = MagicMock(status_code=200)
-    response.json.return_value = [{"code": "specific", "name": "Appearance"}]
-    selection = {"id": doc.pk, "filing_type": "generic", "document_type": "public"}
+    option = {"code": "specific", "name": "Appearance"}
+    if required:
+        option["amountincontroversy"] = "Required"
+    response.json.return_value = [option]
+    selection = {
+        "id": doc.pk,
+        "filing_type": "generic",
+        "document_type": "public",
+        "requires_amount_in_controversy": not required,
+    }
     payload = {"documents": [selection], "main_document_id": doc.pk, "case_fingerprint": case_fingerprint(draft)}
     url = reverse("organize_documents", kwargs=query)
     with (
@@ -173,6 +182,7 @@ def test_masked_case_uses_same_authenticated_choices_for_display_and_save(masked
         choices = client.get(reverse("case_filing_types", kwargs=query), {"case_tracking_id": "other"})
         assert "no-store" in choices["Cache-Control"]
         assert [option["value"] for option in choices.json()["data"]] == ["specific"]
+        assert choices.json()["data"][0].get("amountincontroversy") == option.get("amountincontroversy")
         assert client.post(url, payload, content_type="application/json").status_code == 400
         doc.refresh_from_db()
         assert not doc.filing_type_code
@@ -181,6 +191,7 @@ def test_masked_case_uses_same_authenticated_choices_for_display_and_save(masked
 
     doc.refresh_from_db()
     assert (doc.filing_type_code, doc.filing_type_name) == ("specific", "Appearance")
+    assert doc.filing_requires_amount_in_controversy is required
     assert get.call_count == 3
     for call in get.call_args_list:
         assert call.args[0] == (
